@@ -257,8 +257,11 @@ $('#meBox').onclick=()=>dialog('Сменить пароль',`<label class="f">�
   {size:'sm',onOk:async d=>{const a=d.querySelector('#mp1').value,b=d.querySelector('#mp2').value;if(a.length<6)throw new Error('Пароль — минимум 6 символов');if(a!==b)throw new Error('Пароли не совпадают');
     const{error}=await sb.auth.updateUser({password:a});if(error)throw new Error(error.message);toast('Пароль изменён')}});
 
-function renderNav(){$('#nav').innerHTML=PAGES.map(([k,t])=>`<a data-p="${k}"><svg viewBox="0 0 24 24" fill="currentColor">${ICON[k]}</svg>${t}</a>`).join('');
-  $('#nav').onclick=e=>{const a=e.target.closest('a');if(a){go(a.dataset.p);$('#nav').classList.remove('open')}}}
+function renderNav(){$('#nav').innerHTML=PAGES.map(([k,t])=>`<a data-p="${k}"><svg viewBox="0 0 24 24" fill="currentColor">${ICON[k]}</svg>${t}</a>`).join('')
+    +`<a data-pw="1" style="margin-top:12px;border-top:1px solid var(--line)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3z"/></svg>Сменить пароль</a>`;
+  $('#nav').onclick=e=>{const a=e.target.closest('a');if(!a)return;$('#nav').classList.remove('open');if(a.dataset.pw)$('#meBox').click();else go(a.dataset.p)}}
+/* telefonda menyu tashqarisiga bosilsa yopiladi */
+document.addEventListener('click',e=>{const n=$('#nav');if(n.classList.contains('open')&&!n.contains(e.target)&&!e.target.closest('#menuBtn'))n.classList.remove('open')});
 function go(p){S.page=p;location.hash=p;document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p));render()}
 window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(S.me&&h&&h!==S.page&&PAGES.some(p=>p[0]===h))go(h)});
 
@@ -281,6 +284,10 @@ const partById=id=>S.parts.find(p=>p.id==id);
 const clientById=id=>S.clients.find(c=>c.id==id);
 const admin=()=>S.me?.role==='admin';
 const who=id=>S.users?.find(u=>u.id===id)?.full_name||'';
+/* ruscha ko'plik: 1 клиент, 2 клиента, 5 клиентов */
+const plural=(n,a,b,c)=>{const m=Math.abs(n)%100,d=m%10;return m>10&&m<20?c:d===1?a:d>1&&d<5?b:c};
+/* mijozga Telegram xabari haqiqatan ketadimi: bot yoqilgan, mijoz ulangan va xabarlari yoqilgan */
+const tgOn=c=>!!(c&&c.tg_chat_id&&c.tg_enabled&&S.bot?.bot_username&&S.bot?.enabled!==false);
 
 /* ---------- ui helpers ---------- */
 function dialog(title,body,{ok='Сохранить',onOk,size='',danger=false}={}){
@@ -344,7 +351,7 @@ R.dash=async m=>{
   m.innerHTML=`<h1>Главная</h1>
   <div class="kpis">
    <div class="card kpi"><div class="l">Запчасти на складе (по цене продажи)</div><div class="v">${som(stockUzs)}</div><div class="s">себестоимость: ${usd(stockUsd)} · ${S.parts.reduce((a,p)=>a+Math.max(p.qty,0),0)} шт.</div></div>
-   <div class="card kpi red"><div class="l">Долг клиентов</div><div class="v">${som(debt)}</div><div class="s">${S.clients.filter(c=>c.debt_uzs>0).length} клиентов</div></div>
+   <div class="card kpi red"><div class="l">Долг клиентов</div><div class="v">${som(debt)}</div><div class="s">${(n=>n+' '+plural(n,'клиент','клиента','клиентов'))(S.clients.filter(c=>c.debt_uzs>0).length)}</div></div>
    <div class="card kpi amb"><div class="l">Не возвращено по гарантии (G1)</div><div class="v">${g1} шт.</div><div class="s">старые запчасти у сервисов</div></div>
    <div class="card kpi ${low.length?'red':'grn'}"><div class="l">Нужно заказать</div><div class="v">${low.length}</div><div class="s">меньше запаса на ${months} мес.</div></div>
   </div>
@@ -376,7 +383,7 @@ function groupBySupplier(list){const m=new Map();list.forEach(p=>{const k=p.supp
 
 R.parts=async m=>{
   await loadAll();
-  let f={s:'',prod:'',grp:'',low:false};
+  let f={s:'',prod:S.partsProd||'',grp:'',low:false};S.partsProd='';
   const cols=[
    {t:'Код',f:p=>`<span class="cut" title="${esc(p.mfg_code||'')}">${esc(p.code||'')}</span>`,v:p=>p.code||''},
    {t:'Наименование',f:p=>`<b title="${esc(p.name_en||'')}">${esc(p.name)}</b>`,v:p=>p.name},
@@ -395,7 +402,7 @@ R.parts=async m=>{
   const groups=[...new Set(S.parts.map(p=>p.grp).filter(Boolean))].sort();
   m.innerHTML=`<h1>Запчасти</h1>
   <div class="cmd"><button class="btn pri" id="addP">+ Новая запчасть</button><button class="btn" id="impP">Импорт из Excel</button><button class="btn" id="expP">Выгрузить в Excel</button><button class="btn" id="adjP">Инвентаризация</button><span class="sp"></span>
-   <input type="search" id="fs" placeholder="Поиск: название или код"><select id="fp"><option value="">Все модели</option>${S.products.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>
+   <input type="search" id="fs" placeholder="Поиск: название или код"><select id="fp"><option value="">Все модели</option>${S.products.map(p=>`<option value="${p.id}" ${p.id==f.prod?'selected':''}>${esc(p.name)}</option>`).join('')}</select>
    <select id="fg"><option value="">Все группы</option>${groups.map(g=>`<option>${esc(g)}</option>`).join('')}</select><label class="row"><input type="checkbox" id="fl" style="min-height:0"> Нужно заказать</label></div>
   <div id="pg"></div><p class="mut" style="font-size:12px">Мин. запас, себестоимость и цену меняйте прямо в ячейках, как в Excel (Enter — сохранить). «Заказать» = расход за срок доставки поставщика + ${S.parts[0]?.stock_months||3} мес. запаса − остаток − в пути; если расхода нет, берётся «Мин. запас». Срок доставки задаётся у поставщика.</p>`;
   let rows=[];const st={i:null,d:1};
@@ -477,7 +484,7 @@ R.orders=async m=>{
 };
 function linesEditor(ov,{withPrice,withCost,kind,productFilter}){
   const body=ov.querySelector('#lines');const lines=[];
-  const draw=()=>{body.innerHTML=lines.map((l,i)=>{const p=partById(l.part_id);const over=withPrice&&p&&l.qty>p.qty;return`<tr><td>${i+1}</td><td>${esc(p?.name||'')}<div class="mut" style="font-size:12px">${esc(p?.product||'')} · остаток ${p?.qty??''}${over?' <b class="red">· больше остатка!</b>':''}</div></td>
+  const draw=()=>{ov._overOk=ov._zeroOk=false;body.innerHTML=lines.map((l,i)=>{const p=partById(l.part_id);const over=withPrice&&p&&l.qty>p.qty;return`<tr><td>${i+1}</td><td>${esc(p?.name||'')}<div class="mut" style="font-size:12px">${esc(p?.product||'')} · остаток ${p?.qty??''}${over?' <b class="red">· больше остатка!</b>':''}</div></td>
      <td><input data-i="${i}" data-k="qty" value="${l.qty}" inputmode="numeric" style="width:70px"></td>
      ${withCost?`<td><input data-i="${i}" data-k="cost_usd" value="${l.cost_usd??''}" inputmode="decimal" style="width:100px"></td>`:''}
      ${withPrice?`<td>${kind()==='garantiya'?'<span class="mut">0 (бесплатно)</span>':`<input data-i="${i}" data-k="price_uzs" value="${som(l.price_uzs)}" inputmode="numeric" style="width:120px">`}</td><td class="n">${kind()==='garantiya'?'0':som(l.qty*l.price_uzs)}</td>`:''}
@@ -503,7 +510,7 @@ function newOrder(supId,preset){
      const o=await q(sb.from('orders').insert({supplier_id:Number(ov.querySelector('#o_s').value),order_date:ov.querySelector('#o_d').value,status:ov.querySelector('#o_st').value,note:ov.querySelector('#o_n').value||null}).select().single());
      await q(sb.from('order_items').insert(ed.lines.map(l=>({order_id:o.id,part_id:l.part_id,qty:l.qty,cost_usd:l.cost_usd}))));toast('Заказ сохранён');render()}});
   const setList=()=>{const sid=ov.querySelector('#o_s').value;const prods=S.products.filter(p=>p.supplier_id==sid).map(p=>p.id);
-    ov.querySelector('#o_pl').innerHTML=S.parts.filter(p=>prods.includes(p.product_id)).map(p=>`<option value="${esc(p.name)} · ${esc(p.product||'')} · остаток ${p.qty} #${p.id}"></option>`).join('')};
+    ov.querySelector('#o_pl').innerHTML=S.parts.filter(p=>p.active&&(prods.includes(p.product_id)||!p.product_id)).map(p=>`<option value="${esc(p.name)} · ${esc(p.product||'')} · остаток ${p.qty} #${p.id}"></option>`).join('')};
   ov.querySelector('#o_s').onchange=setList;setList();
   const ed=linesEditor(ov,{withCost:true});
   if(preset){preset.forEach(p=>ed.lines.push({part_id:p.id,qty:p.to_order,price_uzs:Number(p.price_uzs)||0,cost_usd:p.cost_usd}));ed.draw()}
@@ -521,10 +528,12 @@ async function openOrder(id){
    ${can?`<div class="row" style="margin-top:12px"><label class="f">Дата получения<input id="r_d" type="date" value="${today()}"></label></div>`:''}`,
    can?{ok:'✓ Получено — на склад',onOk:async ov=>{await q(sb.rpc('receive_order',{p_order:o.id,p_date:ov.querySelector('#r_d').value}));toast('Запчасти добавлены на склад');render()}}:{});
   const ft=ov.querySelector('footer');
+  {const x=ft.querySelector('[data-x]');if(x)x.textContent='Закрыть'}
   /* ochiq zakaz qatorlarini tahrirlash: soni, narxi, o'chirish */
   ov.querySelectorAll('[data-oi]').forEach(inp=>{inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();inp.blur()}});
     inp.onchange=async()=>{const k=inp.dataset.k;let v=inp.value.trim()===''?null:num(inp.value);
-      if(k==='qty'){v=Math.round(v||0);if(v<1){toast('Количество должно быть не меньше 1',true);return}}else if(v!=null&&v<0){toast('Цена не может быть отрицательной',true);return}
+      const back=()=>{const it=o.order_items.find(x=>x.id==inp.dataset.oi);inp.value=it?.[k]??''};
+      if(k==='qty'){v=Math.round(v||0);if(v<1){back();toast('Количество должно быть не меньше 1',true);return}}else if(v!=null&&v<0){back();toast('Цена не может быть отрицательной',true);return}
       await q(sb.from('order_items').update({[k]:v}).eq('id',inp.dataset.oi));toast('Сохранено');ov.remove();openOrder(o.id)}});
   ov.querySelectorAll('[data-oid]').forEach(b=>b.onclick=()=>{if(o.order_items.length<2){toast('В заказе должна остаться хотя бы одна строка. Чтобы убрать заказ — «Отменить заказ».',true);return}
     confirmDlg('Удалить строку','Убрать эту запчасть из заказа?',async()=>{await q(sb.from('order_items').delete().eq('id',b.dataset.oid));ov.remove();openOrder(o.id)},'Да, убрать')});
@@ -560,10 +569,10 @@ function newSale(kind,clientId){
   const ov=dialog('Новый расход',`<div class="row" style="margin-bottom:10px"><div class="seg" id="s_k"><button data-k="pullik">Платная продажа</button><button data-k="garantiya">Гарантия G1 (бесплатно)</button></div></div>
    <div class="fg"><label class="f">Клиент*<select id="s_c"><option value="">— выберите —</option>${clientOptions(clientId)}</select></label><label class="f">Дата<input id="s_d" type="date" value="${today()}"></label>
    <label class="f">Курс (1$)<input id="s_r" inputmode="decimal" value="${S.rate?S.rate.usd:''}"></label><label class="f" id="s_kw">Котёл (модель / серийный №)<input id="s_ko"></label><label class="f">Примечание<input id="s_n"></label></div>
-   <div class="row"><label class="f" style="flex:0 0 220px">Фильтр по модели<select id="s_pf"><option value="">Все</option>${S.products.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
-   <label class="f" style="flex:1">Добавить запчасть (начните вводить и выберите)<input id="addLine" list="s_pl" placeholder="Например: Датчик"></label></div><datalist id="s_pl">${partOptions()}</datalist>
+   <div class="row"><label class="f" style="flex:1 1 200px">Фильтр по модели<select id="s_pf"><option value="">Все</option>${S.products.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
+   <label class="f" style="flex:3 1 260px">Добавить запчасть (начните вводить и выберите)<input id="addLine" list="s_pl" placeholder="Например: Датчик"></label></div><datalist id="s_pl">${partOptions()}</datalist>
    <table class="grid lines" style="margin-top:8px"><thead><tr><th>#</th><th>Запчасть</th><th>Кол-во</th><th>Цена, сум</th><th class="n">Сумма</th><th></th></tr></thead><tbody id="lines"></tbody></table><div class="total" id="tot"></div>
-   <p class="mut" style="font-size:12px">После сохранения клиенту в Telegram сразу уходит список товара и общий долг.</p>`,
+   <p class="mut" style="font-size:12px">Если клиент подключён к Telegram, после сохранения ему сразу уходит список товара и общий долг.</p>`,
    {onOk:async ov=>{const cid=ov.querySelector('#s_c').value;if(!cid)throw new Error('Выберите клиента');if(!ed.lines.length)throw new Error('Добавьте запчасть');
      if(ed.lines.some(l=>!(l.qty>=1)))throw new Error('Количество должно быть не меньше 1');
      /* ombordagidan ko'p: taqiqlanmaydi, birinchi bosishda ogohlantiriladi, ikkinchi bosishda saqlanadi */
@@ -572,7 +581,7 @@ function newSale(kind,clientId){
      const over=ed.lines.filter(l=>l.qty>(partById(l.part_id)?.qty??0));
      if(over.length&&!ov._overOk){ov._overOk=true;toast(`На складе недостаточно: ${over.map(l=>partById(l.part_id)?.name).join(', ')}. Чтобы всё равно сохранить, нажмите ещё раз.`,true);return false}
      const id=await q(sb.rpc('create_sale',{p:{client_id:Number(cid),kind:k,sale_date:ov.querySelector('#s_d').value,usd_rate:num(ov.querySelector('#s_r').value)||null,kotyol:ov.querySelector('#s_ko').value,note:ov.querySelector('#s_n').value,items:ed.lines.map(l=>({part_id:l.part_id,qty:l.qty,price_uzs:k==='garantiya'?0:l.price_uzs}))}}));
-     toast(k==='garantiya'?'Гарантия записана':'Продажа сохранена');await loadAll();if(clientId)openClient(clientId);render()}});
+     {const cl=clientById(cid);if(!S.bot){try{S.bot=await fn('bot',{action:'info'})}catch(e){S.bot={}}}toast((k==='garantiya'?'Гарантия записана':'Продажа сохранена')+(tgOn(cl)?', клиенту отправлено сообщение в Telegram':''))}await loadAll();if(clientId)openClient(clientId);render()}});
   const seg=ov.querySelector('#s_k');const setK=v=>{k=v;seg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));ov.querySelector('header').firstChild.textContent=k==='garantiya'?'Гарантия — бесплатно (G1)':'Платная продажа';ed&&ed.draw()};
   seg.onclick=e=>{const b=e.target.closest('button');if(b)setK(b.dataset.k)};
   ov.querySelector('#s_pf').onchange=e=>{ov.querySelector('#s_pl').innerHTML=partOptions(e.target.value)};
@@ -591,7 +600,7 @@ R.clients=async m=>{
   let f={s:'',t:'',d:false};
   const cols=[{t:'Клиент',f:c=>`<b>${esc(c.name)}</b>`,v:c=>c.name},{t:'Тип',f:c=>c.type==='master'?'<span class="tag t-b">Мастер</span>':'<span class="tag t-n">Корпорация</span>',v:c=>c.type},
    {t:'Ответственный',f:c=>esc(c.contact||''),v:c=>c.contact||''},{t:'Телефон',f:c=>esc(c.phone||''),v:c=>c.phone||''},
-   {t:'Долг, сум',n:1,f:c=>`<b class="${c.debt_uzs>0?'red':c.debt_uzs<0?'grn':''}">${som(c.debt_uzs)}</b>`,v:c=>Number(c.debt_uzs)},
+   {t:'Долг, сум',n:1,f:c=>c.debt_uzs<0?`<b class="grn" title="Аванс (переплата)">аванс ${som(-c.debt_uzs)}</b>`:`<b class="${c.debt_uzs>0?'red':''}">${som(c.debt_uzs)}</b>`,v:c=>Number(c.debt_uzs)},
    {t:'Долг $',n:1,f:c=>usd(c.debt_usd),v:c=>Math.round(c.debt_usd*100)/100},{t:'G1 открыто',n:1,f:c=>c.g1_qty?`<span class="tag t-a">${c.g1_qty} шт.</span>`:'',v:c=>c.g1_qty},
    {t:'Telegram',f:c=>c.tg_chat_id?(c.tg_enabled?'<span class="tag t-g">подключён</span>':'<span class="tag t-a">уведомления выкл.</span>'):'<span class="tag t-n">нет</span>',v:c=>c.tg_chat_id?(c.tg_enabled?'подключён':'уведомления выкл.'):'нет'},{t:'Последняя операция',f:c=>dt(c.last_op),v:c=>c.last_op||''}];
   m.innerHTML=`<h1>Клиенты (мастера и корпорации)</h1><div class="cmd"><button class="btn pri" id="addC">+ Новый клиент</button><button class="btn" id="expC">Выгрузить в Excel</button><span class="sp"></span>
@@ -628,7 +637,7 @@ async function openClient(id){
   /* qoldiq qarz hozirgi qarzdan orqaga qarab hisoblanadi: 200 tadan ko'p amal bo'lsa ham to'g'ri chiqadi */
   ops.reverse();let bal=Number(c.debt_uzs)||0;ops.forEach(o=>{o.b=bal;bal-=o.p-o.m});
   const open=g1.filter(g=>g.qty>g.returned);
-  const ov=dialog(c.name,`<div class="kpis"><div class="card kpi red"><div class="l">Долг</div><div class="v">${som(c.debt_uzs)}</div><div class="s">${usd(c.debt_usd)} (по курсам на дату получения)</div></div>
+  const ov=dialog(c.name,`<div class="kpis"><div class="card kpi ${c.debt_uzs<0?'grn':'red'}"><div class="l">${c.debt_uzs<0?'Аванс (переплата)':'Долг'}</div><div class="v">${som(Math.abs(c.debt_uzs))}</div><div class="s">${usd(c.debt_usd)} (по курсам на дату получения)</div></div>
     <div class="card kpi amb"><div class="l">Гарантия G1 открыто</div><div class="v">${c.g1_qty} шт.</div><div class="s">на ${som(c.g1_value)} сум</div></div>
     <div class="card kpi"><div class="l">Всего получил / оплатил</div><div class="v" style="font-size:16px">${som(c.taken_uzs)} / ${som(c.paid_uzs)}</div><div class="s">${esc(c.contact||'')} ${esc(c.phone||'')}</div></div></div>
    <div class="cmd"><button class="btn pri" id="cS">+ Продажа</button><button class="btn" id="cG">+ Гарантия</button><button class="btn" id="cP">+ Оплата</button><button class="btn" id="cE">Изменить</button><span class="sp"></span>
@@ -652,7 +661,7 @@ async function openClient(id){
   ov.querySelectorAll('[data-ret]').forEach(b=>b.onclick=()=>{const mx=Number(b.dataset.max);
     dialog('Старая запчасть возвращена',`<div class="fg"><label class="f">Количество (не больше ${mx})<input id="rq" value="${mx}" inputmode="numeric"></label><label class="f">Примечание<input id="rn"></label></div>`,{size:'sm',onOk:async d=>{
       await q(sb.rpc('return_warranty',{p_item:Number(b.dataset.ret),p_qty:num(d.querySelector('#rq').value),p_note:d.querySelector('#rn').value}));toast('Возврат записан');await loadAll();openClient(c.id)}})});
-  ov.querySelectorAll('[data-dp]').forEach(b=>b.onclick=()=>confirmDlg("Удаление оплаты","Долг снова увеличится, клиенту уйдёт сообщение об исправлении.",async()=>{await q(sb.from('payments').delete().eq('id',b.dataset.dp));await loadAll();openClient(c.id)}));
+  ov.querySelectorAll('[data-dp]').forEach(b=>b.onclick=()=>confirmDlg("Удаление оплаты","Долг снова увеличится, клиенту уйдёт сообщение об исправлении.",async()=>{await q(sb.from('payments').delete().eq('id',b.dataset.dp));toast('Оплата удалена');await loadAll();openClient(c.id)}));
 }
 function newPayment(clientId){
   const ov=dialog("Приём оплаты",`<div class="fg"><label class="f">Клиент*<select id="p_c"><option value="">— выберите —</option>${clientOptions(clientId)}</select></label>
@@ -660,7 +669,7 @@ function newPayment(clientId){
    <label class="f">Дата<input id="p_d" type="date" value="${today()}"></label><label class="f">Курс (1$)<input id="p_r" inputmode="decimal" value="${S.rate?S.rate.usd:''}"></label><label class="f">Примечание<input id="p_n"></label></div><p id="p_info" class="mut"></p>`,
    {size:'',onOk:async ov=>{const cid=ov.querySelector('#p_c').value,a=num(ov.querySelector('#p_a').value);if(!cid)throw new Error('Выберите клиента');if(a<=0)throw new Error('Введите сумму');
      await q(sb.rpc('add_payment',{p:{client_id:Number(cid),amount_uzs:a,method:ov.querySelector('#p_m').value,pay_date:ov.querySelector('#p_d').value,usd_rate:num(ov.querySelector('#p_r').value)||null,note:[ov.querySelector('#p_m').value==='доллары'&&num(ov.querySelector('#p_u').value)?`$${ov.querySelector('#p_u').value.trim()}`:'',ov.querySelector('#p_n').value.trim()].filter(Boolean).join(' · ')}}));
-     toast("Оплата сохранена, клиенту отправлено сообщение");await loadAll();if(clientId)openClient(clientId);render()}});
+     {const cl=clientById(cid);if(!S.bot){try{S.bot=await fn('bot',{action:'info'})}catch(e){S.bot={}}}toast(tgOn(cl)?'Оплата сохранена, клиенту отправлено сообщение в Telegram':'Оплата сохранена')}await loadAll();if(clientId)openClient(clientId);render()}});
   const info=()=>{const c=clientById(ov.querySelector('#p_c').value);const a=num(ov.querySelector('#p_a').value);const after=c?c.debt_uzs-a:0;
     ov.querySelector('#p_info').textContent=c?`Текущий долг: ${som(c.debt_uzs)} сум → после оплаты: ${som(after)} сум${after<0?` (переплата ${som(-after)} сум останется авансом)`:''}`:''};
   /* dollarda to'lov: summa kurs bo'yicha so'mga o'giriladi, qarz so'mda kamayadi */
@@ -678,7 +687,7 @@ R.pays=async m=>{
    {t:'',f:p=>admin()?`<button class="btn sm dan" data-dp="${p.id}" aria-label="Удалить">×</button>`:''}];
   m.innerHTML=`<h1>Оплаты</h1><div class="cmd"><button class="btn pri" id="newP">+ Принять оплату</button><button class="btn" id="expY">Выгрузить в Excel</button></div>${grid(cols,pays,{foot:['Итого',''+pays.length,som(pays.reduce((a,p)=>a+Number(p.amount_uzs),0)),'','','','','',''],empty:'Оплат пока нет'})}`;
   $('#newP').onclick=()=>newPayment();$('#expY').onclick=()=>exportXlsx("Оплаты",cols.filter(c=>c.v),pays);
-  m.querySelectorAll('[data-dp]').forEach(b=>b.onclick=()=>confirmDlg("Удаление оплаты","Долг снова увеличится, клиенту уйдёт сообщение об исправлении.",async()=>{await q(sb.from('payments').delete().eq('id',b.dataset.dp));render()}));
+  m.querySelectorAll('[data-dp]').forEach(b=>b.onclick=()=>confirmDlg("Удаление оплаты","Долг снова увеличится, клиенту уйдёт сообщение об исправлении.",async()=>{await q(sb.from('payments').delete().eq('id',b.dataset.dp));toast('Оплата удалена');await loadAll();render()}));
 };
 
 R.sup=async m=>{
@@ -690,12 +699,13 @@ R.sup=async m=>{
    <p class="mut" style="font-size:12px">«8 / 50» — внесено в программу / должно быть запчастей всего. Для моделей без списка: Запчасти → Импорт из Excel.</p>`;
   const editS=s=>dialog(s?'Поставщик':'Новый поставщик',`<div class="fg"><label class="f">Название*<input id="x_n" value="${esc(s?.name||'')}"></label><label class="f">Страна<input id="x_c" value="${esc(s?.country||'')}"></label><label class="f">Контактное лицо<input id="x_ct" value="${esc(s?.contact||'')}"></label><label class="f">Телефон<input id="x_p" value="${esc(s?.phone||'')}"></label><label class="f">Срок доставки, дней<input id="x_l" inputmode="numeric" value="${s?.lead_days??30}"></label><label class="f">Примечание<input id="x_no" value="${esc(s?.note||'')}"></label></div>`,
     {onOk:async ov=>{const v=k=>ov.querySelector(k).value.trim();if(!v('#x_n'))throw new Error('Введите название');const ld=Math.round(num(v('#x_l')));if(ld<0||ld>365)throw new Error('Срок доставки: от 0 до 365 дней');const row={name:v('#x_n'),country:v('#x_c')||null,contact:v('#x_ct')||null,phone:v('#x_p')||null,lead_days:ld,note:v('#x_no')||null};
-      if(s)await q(sb.from('suppliers').update(row).eq('id',s.id));else await q(sb.from('suppliers').insert(row));render()}});
+      if(s)await q(sb.from('suppliers').update(row).eq('id',s.id));else await q(sb.from('suppliers').insert(row));toast('Сохранено');render()}});
   const editPr=p=>dialog(p?'Модель':'Новая модель',`<div class="fg"><label class="f">Название*<input id="y_n" value="${esc(p?.name||'')}"></label><label class="f">Поставщик<select id="y_s">${S.suppliers.map(s=>`<option value="${s.id}" ${p?.supplier_id==s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label><label class="f">Запчастей всего (план)<input id="y_c" inputmode="numeric" value="${p?.parts_planned??''}"></label></div>`,
     {onOk:async ov=>{const v=k=>ov.querySelector(k).value.trim();if(!v('#y_n'))throw new Error('Введите название');const row={name:v('#y_n'),supplier_id:Number(v('#y_s')),parts_planned:v('#y_c')?num(v('#y_c')):null};
-      if(p)await q(sb.from('products').update(row).eq('id',p.id));else await q(sb.from('products').insert(row));render()}});
+      if(p)await q(sb.from('products').update(row).eq('id',p.id));else await q(sb.from('products').insert(row));toast('Сохранено');render()}});
   $('#addS').onclick=()=>editS(null);$('#addPr').onclick=()=>editPr(null);
   m.querySelectorAll('[data-es]').forEach(b=>b.onclick=()=>editS(S.suppliers.find(s=>s.id==b.dataset.es)));
+  m.querySelectorAll('[data-pp]').forEach(a=>a.onclick=e=>{e.preventDefault();S.partsProd=a.dataset.pp;go('parts')});
   m.querySelectorAll('[data-ep]').forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();editPr(S.products.find(s=>s.id==b.dataset.ep))});
 };
 
@@ -757,7 +767,7 @@ R.set=async m=>{
     m.querySelectorAll('[data-pw]').forEach(b=>b.onclick=()=>dialog('Новый пароль',`<label class="f">Новый пароль (6+ символов)<input id="np" type="password" autocomplete="new-password"></label>`,{size:'sm',onOk:async ov=>{await fn('users',{action:'set_password',user_id:b.dataset.pw,password:ov.querySelector('#np').value});toast('Пароль изменён')}}));
     m.querySelectorAll('[data-ac]').forEach(b=>b.onclick=async()=>{const u=users.find(x=>x.id===b.dataset.ac);await q(sb.from('profiles').update({active:!u.active}).eq('id',u.id));render()});
     m.querySelectorAll('[data-rl]').forEach(b=>b.onclick=async()=>{const u=users.find(x=>x.id===b.dataset.rl);await q(sb.from('profiles').update({role:u.role==='admin'?'xodim':'admin'}).eq('id',u.id));render()});
-    m.querySelectorAll('[data-du]').forEach(b=>b.onclick=()=>confirmDlg("Удаление сотрудника","Учётная запись будет удалена полностью. Его записи останутся.",async()=>{await fn('users',{action:'delete',user_id:b.dataset.du});render()}));
+    m.querySelectorAll('[data-du]').forEach(b=>b.onclick=()=>confirmDlg("Удаление сотрудника","Учётная запись будет удалена полностью. Его записи останутся.",async()=>{await fn('users',{action:'delete',user_id:b.dataset.du});toast('Сотрудник удалён');render()}));
   }
 };
 
