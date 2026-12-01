@@ -101,6 +101,7 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
 .ov{position:fixed;inset:0;background:rgba(0,0,0,.4);display:grid;place-items:center;z-index:50;padding:16px}
 .dlg{background:var(--card);border-radius:8px;box-shadow:0 25.6px 57.6px rgba(0,0,0,.22),0 4.8px 14.4px rgba(0,0,0,.18);width:min(900px,100%);max-height:calc(100vh - 32px);display:flex;flex-direction:column}
 .dlg.sm{width:min(460px,100%)}
+.dlg:focus{outline:none}
 .dlg header{display:flex;align-items:center;padding:16px 20px 8px;font-size:18px;font-weight:600}
 .dlg header .sp{flex:1}
 .dlg header button{border:0;background:none;font-size:20px;cursor:pointer;padding:4px 8px}
@@ -133,6 +134,34 @@ main.loading{opacity:.75;pointer-events:none}
 .lst div{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
 .lst div:last-child{border-bottom:0}
 code{background:var(--code);padding:1px 5px;border-radius:3px;font-size:12px;overflow-wrap:anywhere}
+/* zapchastlar sahifasi: guruh tugmalari, kodlar, guruh chiziqlari, kartochka */
+.cmd input.big{flex:1 1 320px;max-width:460px;min-height:36px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.chip{border:1px solid var(--line2);background:var(--ctl);border-radius:16px;padding:5px 12px;cursor:pointer;min-height:34px;font-size:13px;white-space:nowrap}
+.chip:hover{background:var(--ctlh)}
+.chip b{margin-left:7px;color:var(--ink2);font-weight:600}
+.chip.on{background:var(--brand);border-color:var(--brand);color:#fff}.chip.on b{color:#fff;opacity:.85}
+.chip.warn{color:var(--red);border-color:var(--red)}.chip.warn.on{background:var(--red);border-color:var(--red);color:#fff}
+.pt td{height:46px}
+.pt td.nm{white-space:normal;min-width:220px;max-width:420px}
+.pt td.nm small{display:block;color:var(--ink2);font-size:12px;line-height:1.3;margin-top:1px}
+.pt tr.off td{opacity:.55}
+.pt tr.band td{background:var(--green-l);color:var(--green-d);font-weight:600;height:34px;cursor:pointer;border-bottom:1px solid var(--line2)}
+.pt tr.band td.rn{background:var(--green-l);color:var(--green-d)}
+.pt tbody tr.band:hover td{background:var(--green-l)}
+.cd{display:block;width:max-content;font-family:Consolas,"Cascadia Mono","SF Mono",Menlo,monospace;font-size:12.5px;padding:1px 5px;margin:1px 0;border-radius:3px;cursor:copy}
+.cd:hover{background:var(--tb);color:var(--blue)}
+.cd.big{display:inline-block;font-size:14px;background:var(--code);margin:2px 6px 2px 0;padding:3px 8px}
+.dlg.md{width:min(660px,100%)}
+.kv{display:grid;grid-template-columns:170px 1fr}
+.kv>div{display:contents}
+.kv>div>*{padding:8px 0;border-bottom:1px solid var(--line)}
+.kv>div>span{color:var(--ink2);font-size:13px;padding-right:10px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}
+.stats>div{background:var(--hd);border-radius:var(--r);padding:8px 12px}
+.stats span{display:block;font-size:12px;color:var(--ink2)}
+.stats b{font-size:22px;font-weight:600}
+@media(max-width:820px){.chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}.chip{flex:none}.hint{display:none}.kv{grid-template-columns:120px 1fr}.stats{grid-template-columns:repeat(2,1fr)}.pt td.nm{min-width:180px}}
 @media(max-width:820px){
   .app{grid-template-columns:1fr}
   nav{position:fixed;top:48px;left:0;bottom:0;width:240px;z-index:30;transform:translateX(-100%);transition:transform .2s;box-shadow:var(--sh)}
@@ -312,16 +341,16 @@ const plural=(n,a,b,c)=>{const m=Math.abs(n)%100,d=m%10;return m>10&&m<20?c:d===
 const tgOn=c=>!!(c&&c.tg_chat_id&&c.tg_enabled&&S.bot?.bot_username&&S.bot?.enabled!==false);
 
 /* ---------- ui helpers ---------- */
-function dialog(title,body,{ok='Сохранить',onOk,size='',danger=false}={}){
+function dialog(title,body,{ok='Сохранить',onOk,size='',danger=false,cancel='Отмена'}={}){
   const ov=document.createElement('div');ov.className='ov';
-  ov.innerHTML=`<div class="dlg ${size}" role="dialog" aria-modal="true"><header>${esc(title)}<span class="sp"></span><button aria-label="Закрыть" data-x>×</button></header><div class="bd">${body}</div><footer>${onOk?`<button class="btn" data-x>Отмена</button><button class="btn ${danger?'dan':'pri'}" data-ok>${esc(ok)}</button>`:'<button class="btn" data-x>Закрыть</button>'}</footer></div>`;
+  ov.innerHTML=`<div class="dlg ${size}" role="dialog" aria-modal="true" tabindex="-1"><header>${esc(title)}<span class="sp"></span><button aria-label="Закрыть" data-x>×</button></header><div class="bd">${body}</div><footer>${onOk?`<button class="btn" data-x>${esc(cancel)}</button><button class="btn ${danger?'dan':'pri'}" data-ok>${esc(ok)}</button>`:'<button class="btn" data-x>Закрыть</button>'}</footer></div>`;
   document.body.append(ov);const close=()=>ov.remove();
   ov.addEventListener('click',e=>{if(e.target===ov||e.target.closest('[data-x]'))close()});
   const okb=ov.querySelector('[data-ok]');
   if(okb)okb.onclick=async()=>{okb.disabled=true;try{if(await onOk(ov)!==false)close()}catch(e){if(!e.shown)toast(errText(e),true)}finally{okb.disabled=false}};
   ov.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close()}
     else if(e.key==='Enter'&&!e.defaultPrevented&&okb&&e.target.tagName==='INPUT'&&!e.target.list&&e.target.type!=='file'&&!e.target.closest('td')){e.preventDefault();okb.click()}});
-  setTimeout(()=>ov.querySelector('input,select,textarea')?.focus(),30);return ov;
+  setTimeout(()=>(ov.querySelector('input,select,textarea')||ov.querySelector('.dlg')).focus(),30);return ov;
 }
 const confirmDlg=(t,m,fnOk,ok="Да, удалить")=>dialog(t,`<p>${esc(m)}</p>`,{ok,danger:true,size:'sm',onOk:fnOk});
 function grid(cols,rows,{rowAttr,foot,empty='Нет данных',id}={}){
@@ -339,7 +368,7 @@ function exportXlsx(name,cols,rows){
   const ws=XLSX.utils.aoa_to_sheet(data);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Данные');XLSX.writeFile(wb,`${name}_${today()}.xlsx`)}
 const partOptions=(filterProduct)=>S.parts.filter(p=>p.active&&(!filterProduct||p.product_id==filterProduct)).map(p=>`<option value="${esc(p.name)} · ${esc(p.product||'')} · остаток ${p.qty} #${p.id}"></option>`).join('');
 const pickPart=v=>{v=String(v||'').trim();const m=v.match(/#(\d+)\s*$/);if(m)return partById(m[1]);if(!v)return null;
-  const l=v.toLowerCase(),act=S.parts.filter(p=>p.active),key=p=>[p.name,p.code,p.mfg_code].map(x=>String(x||'').toLowerCase());
+  const l=v.toLowerCase(),act=S.parts.filter(p=>p.active),key=p=>[p.name,p.code,p.mfg_code,p.name_en].map(x=>String(x||'').toLowerCase());
   const ex=act.find(p=>key(p).includes(l));if(ex)return ex;const f=act.filter(p=>key(p).join(' ').includes(l));return f.length===1?f[0]:null};
 const clientOptions=sel=>S.clients.filter(c=>c.active).map(c=>`<option value="${c.id}" ${c.id==sel?'selected':''}>${esc(c.name)}${c.contact?' — '+esc(c.contact):''}</option>`).join('');
 
@@ -391,43 +420,102 @@ function groupBySupplier(list){const m=new Map();list.forEach(p=>{const k=p.supp
 
 R.parts=async m=>{
   await loadAll();
-  let f={s:'',prod:S.partsProd||'',grp:'',low:false};S.partsProd='';
+  const f=S.pf||(S.pf={s:'',prod:'',grp:'',low:false,closed:new Set()});
+  if(S.partsProd){f.prod=S.partsProd;S.partsProd=''}
+  const multiModel=new Set(S.parts.map(p=>p.product_id)).size>1;
   /* all: Excel'ga yuklanadigan barcha ustunlar; h:1 bo'lganlari ekranda ko'rinmaydi */
   const all=[
-   {t:'Код',f:p=>`<span class="cut" title="${esc(p.mfg_code||'')}">${esc(p.code||'')}</span>`,v:p=>p.code||''},
-   {t:'Наименование',f:p=>`<b title="${esc(p.name_en||'')}">${esc(p.name)}</b>`,v:p=>p.name},
-   {t:'Модель',f:p=>esc(p.product||''),v:p=>p.product||''},
-   {t:'Группа',h:1,f:p=>esc(p.grp||''),v:p=>p.grp||''},
+   {t:'Код (Part code)',x:'Код (Part code)',w:150,f:p=>codeCell(p.code),v:p=>p.code||''},
+   {t:'Код производителя',x:'Код производителя',w:150,f:p=>codeCell(p.mfg_code),v:p=>p.mfg_code||''},
+   {t:'Наименование',c:'nm',f:p=>`<b>${esc(p.name)}</b>${p.name_en?`<small>${esc(p.name_en)}</small>`:''}`,v:p=>p.name},
+   {t:'Description (EN)',h:1,v:p=>p.name_en||''},
+   {t:'Tanımlama (TR)',h:1,v:p=>p.name_tr||''},
+   {t:'Модель',h:!multiModel,f:p=>esc(p.product||''),v:p=>p.product||''},
+   {t:'Группа',h:1,v:p=>p.grp||''},
+   {t:'Вес, г',h:1,n:1,v:p=>p.weight_g==null?'':Number(p.weight_g)},
    {t:'Остаток',n:1,f:p=>p.qty,v:p=>p.qty},
    {t:'В пути',n:1,f:p=>p.on_way||'',v:p=>p.on_way},
-   {t:'Расход/мес',h:1,n:1,f:p=>Number(p.avg_month)?p.avg_month:'<span class="mut">—</span>',v:p=>Number(p.avg_month)},
-   {t:'Хватит на, дн.',h:1,n:1,f:p=>p.days_left==null?'<span class="mut">—</span>':`<span class="${p.days_left<30?'red':''}">${p.days_left} дн.</span>`,v:p=>p.days_left??99999},
-   {t:'Заказать',n:1,f:p=>p.to_order>0?`<span class="tag t-r" title="Расход: ${p.avg_month} шт. в месяц${p.days_left!=null?`, хватит на ${p.days_left} дн.`:''}">+${p.to_order}</span>`:'',v:p=>p.to_order},
-   {t:'Мин. запас',h:1,n:1,ed:1,f:p=>`<input data-id="${p.id}" data-k="min_qty" value="${p.min_qty}" inputmode="numeric" aria-label="Минимальный запас">`,v:p=>p.min_qty},
+   {t:'Расход/мес',h:1,n:1,v:p=>Number(p.avg_month)},
+   {t:'Заказать',n:1,f:p=>p.to_order>0?`<span class="tag t-r">+${p.to_order}</span>`:'',v:p=>p.to_order},
+   {t:'Мин. запас',h:1,n:1,v:p=>p.min_qty},
    {t:'Себест. $',n:1,ed:1,f:p=>`<input data-id="${p.id}" data-k="cost_usd" value="${p.cost_usd??''}" inputmode="decimal" aria-label="Себестоимость">`,v:p=>p.cost_usd==null?'':Number(p.cost_usd)},
    {t:'Цена, сум',n:1,ed:1,f:p=>`<input data-id="${p.id}" data-k="price_uzs" value="${som(p.price_uzs)}" inputmode="numeric" aria-label="Цена">`,v:p=>Number(p.price_uzs)},
-   {t:"Стоимость склада",h:1,n:1,f:p=>som(Math.max(p.qty,0)*p.price_uzs),v:p=>Math.max(p.qty,0)*p.price_uzs},
-   {t:'',f:p=>`<button class="btn sm" data-edit="${p.id}" title="Изменить">✎</button>`}];
+   {t:'Стоимость склада',h:1,n:1,v:p=>Math.max(p.qty,0)*p.price_uzs}];
   const cols=all.filter(c=>!c.h);
-  const groups=[...new Set(S.parts.map(p=>p.grp).filter(Boolean))].sort();
+  const gname=g=>String(g||'Без группы').replace(/^\d+\.\s*/,'');
+  const gsort=(a,b)=>String(a||'я').localeCompare(String(b||'я'),'ru',{numeric:true});
   m.innerHTML=`<h1>Запчасти</h1>
-  <div class="cmd"><button class="btn pri" id="addP">+ Новая запчасть</button><button class="btn" id="impP">Импорт из Excel</button><button class="btn" id="expP">Выгрузить в Excel</button><button class="btn" id="adjP">Инвентаризация</button><span class="sp"></span>
-   <input type="search" id="fs" placeholder="Поиск: название или код"><select id="fp"><option value="">Все модели</option>${S.products.map(p=>`<option value="${p.id}" ${p.id==f.prod?'selected':''}>${esc(p.name)}</option>`).join('')}</select>
-   <select id="fg"><option value="">Все группы</option>${groups.map(g=>`<option>${esc(g)}</option>`).join('')}</select><label class="row"><input type="checkbox" id="fl" style="min-height:0"> Нужно заказать</label></div>
-  <div id="pg"></div><p class="mut" style="font-size:12px">Себестоимость и цену можно менять прямо в ячейке (Enter — сохранить). Остальное — кнопка ✎.</p>`;
+  <div class="cmd"><input type="search" id="fs" class="big" placeholder="Поиск: название или любой код" value="${esc(f.s)}">
+   ${S.products.length>1?`<select id="fp"><option value="">Все модели</option>${S.products.map(p=>`<option value="${p.id}" ${p.id==f.prod?'selected':''}>${esc(p.name)}</option>`).join('')}</select>`:''}
+   <span class="sp"></span><button class="btn pri" id="addP">+ Новая запчасть</button><button class="btn" id="impP">Импорт из Excel</button><button class="btn" id="expP">Выгрузить в Excel</button><button class="btn" id="adjP">Инвентаризация</button></div>
+  <div class="chips" id="chips"></div>
+  <div id="pg"></div><p class="mut hint" style="font-size:12px;margin:6px 0 0">Нажмите на строку — откроется карточка запчасти. Нажмите на код — он скопируется. Цену и себестоимость можно менять прямо в ячейке.</p>`;
   let rows=[];const st={i:null,d:1};
-  const draw=()=>{const s=f.s.toLowerCase();rows=applySort(S.parts.filter(p=>(!s||(p.name+' '+(p.code||'')+' '+(p.mfg_code||'')+' '+(p.name_en||'')).toLowerCase().includes(s))&&(!f.prod||p.product_id==f.prod)&&(!f.grp||p.grp===f.grp)&&(!f.low||p.to_order>0)),cols,st);
-    $('#pg').innerHTML=grid(cols,rows,{foot:['','Итого: '+rows.length,'',rows.reduce((a,p)=>a+p.qty,0),rows.reduce((a,p)=>a+p.on_way,0)||'',rows.reduce((a,p)=>a+p.to_order,0)||'','','','']});bind()};
-  attachSort($('#pg'),cols,st,draw);
+  const norm=s=>String(s||'').toLowerCase().replace(/[^0-9a-zа-яё]/gi,'');
+  const match=(p,s)=>{if(!s)return true;const hay=[p.name,p.name_en,p.name_tr,p.code,p.mfg_code,p.grp].join(' ').toLowerCase();if(hay.includes(s))return true;const n=norm(s);return n.length>=3&&norm(hay).includes(n)};
+  const drawChips=()=>{const s=f.s.toLowerCase().trim();const base=S.parts.filter(p=>match(p,s)&&(!f.prod||p.product_id==f.prod));
+    const cnt=new Map();base.forEach(p=>cnt.set(p.grp||'',(cnt.get(p.grp||'')||0)+1));const low=base.filter(p=>p.to_order>0).length;
+    $('#chips').innerHTML=`<button class="chip ${!f.grp&&!f.low?'on':''}" data-g="">Все<b>${base.length}</b></button>`
+     +[...cnt.keys()].sort(gsort).map(g=>`<button class="chip ${f.grp===g&&!f.low?'on':''}" data-g="${esc(g)}" title="${esc(g)}">${esc(gname(g))}<b>${cnt.get(g)}</b></button>`).join('')
+     +(low?`<button class="chip warn ${f.low?'on':''}" data-low="1">Нужно заказать<b>${low}</b></button>`:'')};
+  const draw=()=>{const s=f.s.toLowerCase().trim();
+    rows=S.parts.filter(p=>match(p,s)&&(!f.prod||p.product_id==f.prod)&&(f.low?p.to_order>0:(!f.grp||(p.grp||'')===f.grp)));
+    rows.sort((a,b)=>gsort(a.grp,b.grp)||String(a.name).localeCompare(String(b.name),'ru',{numeric:true}));applySort(rows,cols,st);
+    drawChips();
+    if(!rows.length){$('#pg').innerHTML=`<div class="gridwrap"><div class="empty">${S.parts.length?'Ничего не найдено':'Запчастей пока нет — добавьте или импортируйте из Excel'}</div></div>`;return}
+    const bands=st.i==null&&!s;let html='',n=0,last=null;
+    const head=`<tr><th class="rn"></th>${cols.map((c,i)=>`<th class="${c.n?'n':''}" data-i="${i}"${c.w?` style="width:${c.w}px"`:''}>${c.t}${st.i===i?(st.d>0?' ▲':' ▼'):''}</th>`).join('')}</tr>`;
+    for(const p of rows){
+      if(bands&&(p.grp||'')!==last){last=p.grp||'';const k=rows.filter(r=>(r.grp||'')===last);
+        html+=`<tr class="band" data-band="${esc(last)}"><td class="rn">${f.closed.has(last)?'▸':'▾'}</td><td colspan="${cols.length}">${esc(gname(last))} <span class="mut">· ${k.length} ${plural(k.length,'позиция','позиции','позиций')} · остаток ${k.reduce((a,r)=>a+Math.max(r.qty,0),0)} шт.</span></td></tr>`}
+      if(bands&&f.closed.has(p.grp||''))continue;
+      html+=`<tr class="click${p.active?'':' off'}" data-id="${p.id}"><td class="rn">${++n}</td>${cols.map(c=>`<td class="${c.n?'n':''}${c.ed?' ed':''}${c.c?' '+c.c:''}">${c.f(p)}</td>`).join('')}</tr>`}
+    const foot=cols.map(c=>c.t==='Наименование'?`Итого: ${rows.length}`:c.t==='Остаток'?rows.reduce((a,p)=>a+p.qty,0):c.t==='В пути'?(rows.reduce((a,p)=>a+p.on_way,0)||''):c.t==='Заказать'?(rows.reduce((a,p)=>a+p.to_order,0)||''):'');
+    $('#pg').innerHTML=`<div class="gridwrap"><table class="grid pt"><thead>${head}</thead><tbody>${html}</tbody><tfoot><tr><td class="rn"></td>${foot.map((x,i)=>`<td class="${cols[i].n?'n':''}">${x}</td>`).join('')}</tr></tfoot></table></div>`;
+    bind()};
+  /* saralash: 1-bosish o'sish, 2-kamayish, 3-guruhlarga qaytish */
+  $('#pg').addEventListener('click',e=>{
+    const th=e.target.closest('th[data-i]');if(th){const i=Number(th.dataset.i);if(!cols[i].v)return;if(st.i===i){if(st.d>0)st.d=-1;else st.i=null}else{st.i=i;st.d=1}draw();return}
+    const cd=e.target.closest('.cd');if(cd){e.stopPropagation();copyText(cd.dataset.v);return}
+    if(e.target.closest('td.ed'))return;
+    const b=e.target.closest('tr.band');if(b){const g=b.dataset.band;f.closed.has(g)?f.closed.delete(g):f.closed.add(g);draw();return}
+    const tr=e.target.closest('tr[data-id]');if(tr)openPart(partById(tr.dataset.id))});
   const bind=()=>{$('#pg').querySelectorAll('td.ed input').forEach(inp=>{
       inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();inp.blur()}});
       inp.addEventListener('change',async()=>{const p=partById(inp.dataset.id);const k=inp.dataset.k;let v=inp.value.trim()===''?null:num(inp.value);if(k!=='cost_usd'&&v==null)v=0;
-        await q(sb.from('parts').update({[k]:v}).eq('id',p.id));p[k]=v;if(k==='price_uzs')inp.value=som(v);toast('Сохранено');if(k==='min_qty'){await loadAll(true);draw()}})});
-    $('#pg').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>editPart(partById(b.dataset.edit)))};
-  $('#fs').oninput=e=>{f.s=e.target.value;draw()};$('#fp').onchange=e=>{f.prod=e.target.value;draw()};$('#fg').onchange=e=>{f.grp=e.target.value;draw()};$('#fl').onchange=e=>{f.low=e.target.checked;draw()};
+        await q(sb.from('parts').update({[k]:v}).eq('id',p.id));p[k]=v;if(k==='price_uzs')inp.value=som(v);toast('Сохранено')})})};
+  $('#chips').onclick=e=>{const c=e.target.closest('.chip');if(!c)return;if(c.dataset.low){f.low=!f.low;f.grp=''}else{f.low=false;f.grp=c.dataset.g}draw()};
+  $('#fs').oninput=e=>{f.s=e.target.value;draw()};if($('#fp'))$('#fp').onchange=e=>{f.prod=e.target.value;draw()};
   $('#addP').onclick=()=>editPart(null);$('#expP').onclick=()=>exportXlsx('Запчасти',all.filter(c=>c.v),rows);$('#impP').onclick=importParts;$('#adjP').onclick=()=>adjustStock();
   draw();
 };
+/* kod katagi: bir nechta kod "/" bilan yozilgan bo'lsa har biri alohida qatorda, bosilsa nusxa olinadi */
+const codeList=v=>String(v||'').split('/').map(x=>x.trim()).filter(Boolean);
+const codeCell=v=>codeList(v).map(c=>`<span class="cd" data-v="${esc(c)}" title="Нажмите, чтобы скопировать">${esc(c)}</span>`).join('')||'<span class="mut">—</span>';
+function copyText(t){const done=()=>toast('Скопировано: '+t);
+  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(t).then(done,()=>fb());else fb();
+  function fb(){const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.append(a);a.select();try{document.execCommand('copy');done()}catch(e){}a.remove()}}
+/* zapchast kartochkasi: barcha kodlar va nomlar bir joyda */
+function openPart(p){if(!p)return;
+  const row=(l,v)=>`<div><span>${l}</span><div>${v||'<span class="mut">—</span>'}</div></div>`;
+  const ov=dialog(p.name,`<div class="kv">
+    ${row('Код (Part code)',codeList(p.code).map(c=>`<span class="cd big" data-v="${esc(c)}" title="Нажмите, чтобы скопировать">${esc(c)}</span>`).join(''))}
+    ${row('Код производителя',codeList(p.mfg_code).map(c=>`<span class="cd big" data-v="${esc(c)}" title="Нажмите, чтобы скопировать">${esc(c)}</span>`).join(''))}
+    ${row('Наименование',`<b>${esc(p.name)}</b>`)}
+    ${row('Description (EN)',esc(p.name_en||''))}
+    ${row('Tanımlama (TR)',esc(p.name_tr||''))}
+    ${row('Модель',esc(p.product||''))}
+    ${row('Группа',esc(p.grp||''))}
+    ${row('Вес',p.weight_g!=null?`${Number(p.weight_g)} г`:'')}
+    ${row('Цена продажи',`<b>${som(p.price_uzs)} сум</b>`)}
+    ${row('Себестоимость',p.cost_usd!=null&&Number(p.cost_usd)?usd(p.cost_usd):'')}
+   </div>
+   <div class="stats"><div><span>Остаток</span><b class="${p.qty<=0?'red':''}">${p.qty}</b></div><div><span>В пути</span><b>${p.on_way||0}</b></div>
+    <div><span>Расход в месяц</span><b>${Number(p.avg_month)||0}</b></div><div><span>Нужно заказать</span><b class="${p.to_order>0?'red':''}">${p.to_order>0?'+'+p.to_order:0}</b></div></div>
+   ${p.active?'':'<p class="red" style="margin:10px 0 0">Запчасть отмечена как «Не используется»</p>'}`,
+   {ok:'Изменить',cancel:'Закрыть',size:'md',onOk:()=>{setTimeout(()=>editPart(p),0)}});
+  ov.querySelector('.bd').addEventListener('click',e=>{const cd=e.target.closest('.cd');if(cd)copyText(cd.dataset.v)});
+}
 function editPart(p){
   const ov=dialog(p?'Редактировать запчасть':'Новая запчасть',`<div class="fg">
    <label class="f">Наименование*<input id="e_name" value="${esc(p?.name||'')}"></label>
@@ -436,13 +524,14 @@ function editPart(p){
    <label class="f">Код (Part code)<input id="e_code" value="${esc(p?.code||'')}"></label>
    <label class="f">Код производителя<input id="e_mfg" value="${esc(p?.mfg_code||'')}"></label>
    <label class="f">Название на английском<input id="e_en" value="${esc(p?.name_en||'')}"></label>
+   <label class="f">Название на турецком<input id="e_tr" value="${esc(p?.name_tr||'')}"></label>
    <label class="f">Себестоимость, $<input id="e_cost" inputmode="decimal" value="${p?.cost_usd??''}"></label>
    <label class="f">Цена продажи, сум<input id="e_price" inputmode="numeric" value="${p?som(p.price_uzs):''}"></label>
    <label class="f">Мин. запас (держать не меньше)<input id="e_min" inputmode="numeric" value="${p?.min_qty??1}"></label>
    <label class="f">Вес, г<input id="e_w" inputmode="decimal" value="${p?.weight_g??''}"></label>
    <label class="f">Статус<select id="e_act"><option value="1">Активна</option><option value="0" ${p&&!p.active?'selected':''}>Не используется</option></select></label></div>`,
    {onOk:async ov=>{const v=id=>ov.querySelector(id).value.trim();if(!v('#e_name'))throw new Error('Введите название');
-     const row={name:v('#e_name'),product_id:v('#e_prod')||null,grp:v('#e_grp')||null,code:v('#e_code')||null,mfg_code:v('#e_mfg')||null,name_en:v('#e_en')||null,
+     const row={name:v('#e_name'),product_id:v('#e_prod')||null,grp:v('#e_grp')||null,code:v('#e_code')||null,mfg_code:v('#e_mfg')||null,name_en:v('#e_en')||null,name_tr:v('#e_tr')||null,
        cost_usd:v('#e_cost')===''?null:num(v('#e_cost')),price_uzs:num(v('#e_price')),min_qty:num(v('#e_min')),weight_g:v('#e_w')===''?null:num(v('#e_w')),active:v('#e_act')==='1'};
      if(p)await q(sb.from('parts').update(row).eq('id',p.id));else await q(sb.from('parts').insert(row));toast('Сохранено');render()}});
   if(p&&admin()){const b=document.createElement('button');b.className='btn dan';b.textContent="Удалить";b.style.marginRight='auto';ov.querySelector('footer').prepend(b);
@@ -458,12 +547,12 @@ function adjustStock(){
   document.querySelector('#a_p').oninput=e=>{const p=pickPart(e.target.value);$('#a_info').textContent=p?`Остаток в программе: ${p.qty} шт.`:''};
 }
 function importParts(){
-  const ov=dialog("Импорт запчастей из Excel",`<p class="mut">Столбцы файла: <b>Наименование</b>, PART CODE, MANUFACTURING CODE, DESCRPTION, Group, Gramm, <b>Prodaja</b> (или Цена), Себестоимость $ — берутся те, что есть. У запчастей этой модели с таким же названием обновятся цена и коды, новые будут добавлены.</p>
+  const ov=dialog("Импорт запчастей из Excel",`<p class="mut">Столбцы файла: <b>Наименование</b>, PART CODE, MANUFACTURING CODE, DESCRPTION, TANIMLAMA, Group, Gramm, <b>Prodaja</b> (или Цена), Себестоимость $ — берутся те, что есть. У запчастей этой модели с таким же названием обновятся цена и коды, новые будут добавлены.</p>
    <div class="fg"><label class="f">Модель*<select id="i_prod">${S.products.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label><label class="f">Файл Excel*<input id="i_file" type="file" accept=".xlsx,.xls,.csv"></label></div><div id="i_prev" class="mut"></div>`,
    {ok:'Импортировать',onOk:async ov=>{const rows=ov._rows;if(!rows?.length)throw new Error('Выберите файл');const pid=Number(ov.querySelector('#i_prod').value);
      const ex=S.parts.filter(p=>p.product_id==pid);let ins=[],upd=0;
      for(const r of rows){const old=ex.find(p=>p.name.trim().toLowerCase()===r.name.trim().toLowerCase());
-       if(old){const ch={};for(const k of['code','mfg_code','name_en','grp','weight_g','price_uzs','cost_usd'])if(r[k]!=null&&r[k]!=='')ch[k]=r[k];if(Object.keys(ch).length){await q(sb.from('parts').update(ch).eq('id',old.id));upd++}}
+       if(old){const ch={};for(const k of['code','mfg_code','name_en','name_tr','grp','weight_g','price_uzs','cost_usd'])if(r[k]!=null&&r[k]!=='')ch[k]=r[k];if(Object.keys(ch).length){await q(sb.from('parts').update(ch).eq('id',old.id));upd++}}
        else ins.push({...r,price_uzs:r.price_uzs??0,product_id:pid})}
      if(ins.length)await q(sb.from('parts').insert(ins));toast(`Добавлено: ${ins.length}, обновлено: ${upd}`);render()}});
   ov.querySelector('#i_file').onchange=async e=>{const file=e.target.files[0];if(!file)return;const wb=XLSX.read(await file.arrayBuffer());const ws=wb.Sheets[wb.SheetNames[0]];
@@ -471,12 +560,12 @@ function importParts(){
     if(hi<0){ov.querySelector('#i_prev').textContent='Не найден столбец «Наименование»';return}
     const h=a[hi].map(x=>String(x).toLowerCase().trim());const col=(re,not)=>h.findIndex(x=>re.test(x)&&!(not&&not.test(x)));
     /* "tannarx" so'zida "narx" bor: narx ustuni tannarxni olib qo'ymasligi uchun ajratiladi */
-    const c={name:col(/наименование|nomi|название/),code:col(/part code|^kod$|^код$/),mfg:col(/manufactur/),en:col(/descr/),grp:col(/^group|guruh|^группа/),w:col(/gramm|og'irlig|^вес/),price:col(/prodaja|narx|price|цена/,/tannarx|cost|себест/),cost:col(/tannarx|cost|себест/)};
+    const c={name:col(/наименование|nomi|название/),code:col(/part code|^kod$|^код$/),mfg:col(/manufactur/),en:col(/descr/),tr:col(/tanimlama|tanımlama/),grp:col(/^group|guruh|^группа/),w:col(/gramm|og'irlig|^вес/),price:col(/prodaja|narx|price|цена/,/tannarx|cost|себест/),cost:col(/tannarx|cost|себест/)};
     const cell=(r,i)=>i>=0&&String(r[i]??'').trim()!==''?r[i]:null;
     const str=v=>v==null?null:String(v).trim();
     /* bo'sh katak null bo'lib qoladi: bazadagi bor narx 0 bilan almashtirilmaydi */
     const rows=a.slice(hi+1).filter(r=>String(r[c.name]||'').trim()).map(r=>({name:String(r[c.name]).trim(),code:str(cell(r,c.code)),mfg_code:str(cell(r,c.mfg)),
-      name_en:str(cell(r,c.en)),grp:str(cell(r,c.grp)),weight_g:cell(r,c.w)==null?null:num(cell(r,c.w)),
+      name_en:str(cell(r,c.en)),name_tr:str(cell(r,c.tr)),grp:str(cell(r,c.grp)),weight_g:cell(r,c.w)==null?null:num(cell(r,c.w)),
       price_uzs:cell(r,c.price)==null?null:num(cell(r,c.price)),cost_usd:cell(r,c.cost)==null||!(num(cell(r,c.cost))>0)?null:num(cell(r,c.cost))}));
     ov._rows=rows;ov.querySelector('#i_prev').innerHTML=`Найдено: <b>${rows.length}</b> запчастей${c.price<0?' <span class="red">(столбец цены не найден — цены не изменятся)</span>':''}. Например: ${rows.slice(0,3).map(r=>esc(r.name)+' — '+(r.price_uzs==null?'без цены':som(r.price_uzs)+' сум')).join('; ')}`};
 }
