@@ -92,8 +92,8 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
 .grid td.ed input{border:0;border-radius:0;width:100%;height:29px;min-height:0;padding:4px 8px;text-align:right;background:transparent}
 .grid td.ed input:focus{outline:2px solid var(--green);outline-offset:-2px;background:var(--ctl)}
 .grid tfoot td{position:sticky;bottom:0;background:var(--tf);font-weight:600;border-top:1px solid var(--line2)}
-.tag{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap}
-.t-g{background:var(--green-l);color:var(--green-d)} .t-r{background:var(--red-l);color:var(--red)} .t-a{background:var(--amber-l);color:var(--amber)} .t-b{background:var(--tb);color:var(--blue)} .t-n{background:var(--tn);color:var(--ink2)}
+.tag{display:inline;padding:0;border-radius:0;font-size:inherit;font-weight:600;white-space:nowrap}
+.t-g{color:var(--green-d)} .t-r{color:var(--red)} .t-a{color:var(--amber)} .t-b{color:var(--blue)} .t-n{color:var(--ink2)}
 .red{color:var(--red)} .grn{color:var(--green)} .mut{color:var(--ink2)}
 .cut{display:inline-block;max-width:130px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
 .empty{padding:28px;text-align:center;color:var(--ink2)}
@@ -398,7 +398,7 @@ R.parts=async m=>{
    {t:'Наименование',f:p=>`<b title="${esc(p.name_en||'')}">${esc(p.name)}</b>`,v:p=>p.name},
    {t:'Модель',f:p=>esc(p.product||''),v:p=>p.product||''},
    {t:'Группа',h:1,f:p=>esc(p.grp||''),v:p=>p.grp||''},
-   {t:'Остаток',n:1,f:p=>`<b class="${p.qty<=0?'red':''}">${p.qty}</b>`,v:p=>p.qty},
+   {t:'Остаток',n:1,f:p=>p.qty,v:p=>p.qty},
    {t:'В пути',n:1,f:p=>p.on_way||'',v:p=>p.on_way},
    {t:'Расход/мес',h:1,n:1,f:p=>Number(p.avg_month)?p.avg_month:'<span class="mut">—</span>',v:p=>Number(p.avg_month)},
    {t:'Хватит на, дн.',h:1,n:1,f:p=>p.days_left==null?'<span class="mut">—</span>':`<span class="${p.days_left<30?'red':''}">${p.days_left} дн.</span>`,v:p=>p.days_left??99999},
