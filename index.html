@@ -35,13 +35,20 @@ button,input,select,textarea{font:inherit;color:inherit}
 .suite button:hover{background:rgba(255,255,255,.15)}
 .menu-btn{display:none}
 /* layout */
-.app{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:calc(100vh - 48px)}
-nav{background:var(--nav);border-right:1px solid var(--line);padding:8px 0}
+/* Excel oynasidek: sahifaning umumiy skroli yo'q, ekranga to'liq sig'adi; faqat jadval (yoki uzun bo'lim ichi) aylanadi */
+#shell{position:fixed;inset:0;display:flex;flex-direction:column}
+.app{display:grid;grid-template-columns:220px minmax(0,1fr);flex:1;min-height:0}
+nav{background:var(--nav);border-right:1px solid var(--line);padding:8px 0;overflow:auto}
 nav a{display:flex;align-items:center;gap:10px;padding:10px 16px;color:var(--ink);text-decoration:none;border-left:3px solid transparent;cursor:pointer}
 nav a:hover{background:var(--hov)}
 nav a.on{background:var(--green-l);border-left-color:var(--green);font-weight:600;color:var(--green-d)}
 nav svg{width:18px;height:18px;flex:none}
-main{padding:16px 20px 40px;overflow:auto}
+main{padding:16px 20px 16px;overflow:auto;display:flex;flex-direction:column;min-height:0}
+main>*{flex:none}
+/* jadval bo'lgan sahifalarda jadval qolgan joyni to'liq egallaydi */
+main>.gridwrap,#pg,#sg,#cg{flex:1 1 auto;min-height:220px;display:flex;flex-direction:column}
+#pg>.gridwrap,#sg>.gridwrap,#cg>.gridwrap{flex:1 1 auto;min-height:0;max-height:none}
+main>.gridwrap{display:block;max-height:none}
 h1{font-size:20px;font-weight:600;margin:0 0 12px}
 h2{font-size:16px;font-weight:600;margin:0 0 10px}
 /* ribbon / command bar */
@@ -135,6 +142,8 @@ code{background:var(--code);padding:1px 5px;border-radius:3px;font-size:12px;ove
   .suite{gap:6px}.suite .rate{font-size:12px;padding:3px 6px}
   .cmd input[type=search]{flex:1 1 100%;order:-1}
   main{padding:12px}
+  .app{display:block;overflow:hidden}
+  main{height:100%}
   input[type=search]{min-width:0;flex:1}
 }
 @media(prefers-reduced-motion:reduce){nav{transition:none}}
