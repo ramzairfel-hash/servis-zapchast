@@ -831,25 +831,11 @@ R.sup=async m=>{
 };
 
 R.set=async m=>{
-  const [,rates,users,logs,st,cfg]=await Promise.all([loadAll(),q(sb.from('rates').select('*').order('day',{ascending:false}).limit(10)),
-    q(sb.from('profiles').select('*').order('created_at')),q(sb.rpc('tg_log_list',{p_limit:20})),
-    fn('bot',{action:admin()?'status':'info'}).catch(e=>({reason:e.message})),
-    mgr()?q(sb.from('settings').select('key,value').in('key',admin()?['bot_token','stock_months']:['stock_months'])):Promise.resolve([])]);
-  S.bot={bot_username:st.bot_username||null,enabled:st.enabled};
+  const [,rates,users,cfg]=await Promise.all([loadAll(),q(sb.from('rates').select('*').order('day',{ascending:false}).limit(10)),
+    q(sb.from('profiles').select('*').order('created_at')),
+    mgr()?q(sb.from('settings').select('key,value').in('key',['stock_months'])):Promise.resolve([])]);
   const cv=k=>cfg.find(x=>x.key===k)?.value||'';
   const months=S.parts[0]?.stock_months||Number(cv('stock_months'))||3;
-  const linked=S.clients.filter(c=>c.active&&c.tg_chat_id).length,actv=S.clients.filter(c=>c.active).length,muted=S.clients.filter(c=>c.tg_chat_id&&!c.tg_enabled).length;
-  const KIND={sotuv:['Продажа','t-g'],garantiya:['Гарантия','t-a'],tolov:['Оплата','t-b'],tuzatish:['Исправление','t-r'],qolda:['Вручную','t-n']};
-  const stTag=l=>l.status_code===200?'<span class="tag t-g">доставлено</span>':l.status_code==null?'<span class="tag t-n">отправляется</span>':`<span class="tag t-r" title="${esc(l.error||'')}">ошибка</span> <span class="mut">${esc((l.error||'').slice(0,60))}</span>`;
-  const botLine=admin()
-    ?(st.bot_username?`<div class="lst"><div><span>Бот</span><b>@${esc(st.bot_username)}</b></div>
-        <div><span>Статус</span><span>${!st.enabled?'<span class="tag t-a">остановлен</span>':st.connected?'<span class="tag t-g">работает</span>':'<span class="tag t-r">не подключён</span>'}</span></div>
-        <div><span>Подключено клиентов</span><b>${linked} / ${actv}${muted?` <span class="mut">(у ${muted} уведомления выкл.)</span>`:''}</b></div>
-        ${st.pending?`<div><span>Необработанные обновления</span><b>${st.pending}</b></div>`:''}
-        ${st.last_error?`<div><span>Последняя ошибка</span><span class="red">${esc(st.last_error)} <span class="mut">${st.last_error_date?dt(st.last_error_date):''}</span></span></div>`:''}
-        ${st.other_url?`<div><span class="red">Бот подключён к другому адресу</span><code>${esc(st.other_url)}</code></div>`:''}</div>`
-      :`<p><span class="tag t-n">Бот не подключён</span> <span class="mut">${esc(st.reason||'')}</span></p>`)
-    :`<p>${S.bot.bot_username?`Бот: <b>@${esc(S.bot.bot_username)}</b> ${S.bot.enabled===false?'<span class="tag t-a">остановлен</span>':'<span class="tag t-g">работает</span>'}`:'<span class="tag t-n">Бот не подключён</span>'} · подключено клиентов: ${linked} / ${actv}</p>`;
   m.innerHTML=`<h1>Настройки</h1>
   <div class="card acct"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4 0-9 2-9 5v3h18v-3c0-3-5-5-9-5z"/></svg>
    <div class="who"><b>${esc(S.me.full_name)}</b><span class="mut">Логин: ${esc(S.me.login||'')} · ${roleName(S.me.role)}</span></div>
@@ -865,16 +851,7 @@ R.set=async m=>{
   ${admin()?`<div class="card" style="margin-bottom:12px"><div class="row"><h2 style="flex:1;margin:0">Сотрудники</h2><button class="btn pri" id="uAdd">+ Добавить сотрудника</button></div><br>
    ${grid([{t:'Имя',f:u=>esc(u.full_name)},{t:'Логин',f:u=>esc(u.login)},{t:'Роль',f:u=>`<span class="tag ${u.role==='admin'?'t-g':u.role==='rukovoditel'?'t-b':'t-n'}">${roleName(u.role)}</span>`},{t:'Статус',f:u=>u.active?'Активен':'<span class="red">Заблокирован</span>'},
      {t:'',f:u=>`<button class="btn sm" data-ed="${u.id}">Изменить</button> `+(u.id===S.me.id?'<span class="mut">вы</span>':`<button class="btn sm" data-ac="${u.id}">${u.active?'Заблокировать':'Разблокировать'}</button> <button class="btn sm dan" data-du="${u.id}" aria-label="Удалить" title="Удалить">×</button>`)}],users)}</div>`:''}
-  <div class="card" style="margin-bottom:12px"><h2>Telegram-бот</h2>${botLine}
-    ${admin()?`<div id="bTokBox" class="${st.bot_username?'hidden':''}"><p class="mut" style="font-size:12px;margin:10px 0 6px">Токен бота (из @BotFather):</p>
-    <div class="row"><input id="bTok" type="password" placeholder="Токен бота" value="${esc(cv('bot_token'))}" style="flex:1" autocomplete="off"><button class="btn pri" id="bSet">Сохранить и подключить</button></div></div>
-    <div class="row" style="margin-top:8px"><button class="btn" id="bChk">Проверить статус</button>${st.bot_username?'<button class="btn" id="bTokShow">Сменить токен</button>':''}
-     ${st.bot_username?(st.enabled===false?'<button class="btn" id="bOn">Включить бота</button>':'<button class="btn dan" id="bOff">Остановить бота</button>'):''}
-     ${st.bot_username&&st.enabled!==false?`<button class="btn" id="bAll">Сообщение всем (${linked})</button>`:''}</div>`:''}
-    <p class="mut" style="font-size:12px">Клиента подключают из его карточки: «Скопировать ссылку Telegram».</p></div>
-  <div class="card" style="margin-bottom:12px"><h2>Последние сообщения Telegram</h2>
-   ${grid([{t:'Время',f:l=>new Date(l.created_at).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'})},{t:'Клиент',f:l=>esc(clientById(l.client_id)?.name||'—')},
-     {t:'Тип',f:l=>`<span class="tag ${(KIND[l.kind]||['',''])[1]}">${(KIND[l.kind]||[esc(l.kind)])[0]}</span>`},{t:'Текст',f:l=>`<span title="${esc(l.text)}">${esc(l.text.replace(/\n+/g,' · ').slice(0,90))}</span>`},{t:'Статус',f:stTag}],logs,{empty:'Сообщений пока не было'})}</div>`;
+`;
   $('#myPw').onclick=()=>$('#meBox').click();
   /* akkauntni tahrirlash: admin — istalgan xodimni (ism, login, rol, parol); boshqalar — o'zini (ism, login, parol) */
   const editAcc=u=>{const self=u.id===S.me.id,canRole=admin()&&!self;
@@ -892,15 +869,6 @@ R.set=async m=>{
   $('#rSave').onclick=async()=>{const v=num($('#rMan').value);if(!v)return toast('Введите курс',true);await q(sb.from('rates').upsert({day:today(),usd:v,source:"вручную"}));await ensureRate();toast('Сохранено');render()};
   $('#zSave')?.addEventListener('click',async()=>{const v=Math.round(num($('#zM').value));if(v<1||v>24)return toast('Введите от 1 до 24 месяцев',true);await q(sb.from('settings').update({value:String(v)}).eq('key','stock_months'));toast(`Запас: ${v} мес.`);render()});
   if(admin()){
-    const busy=async(b,f)=>{b.disabled=true;try{await f()}catch(e){toast(e.message,true)}finally{b.disabled=false}};
-    $('#bSet').onclick=e=>busy(e.target,async()=>{await q(sb.from('settings').update({value:$('#bTok').value.trim()||null}).eq('key','bot_token'));const r=await fn('bot',{action:'setup'});toast('Бот подключён: @'+r.bot_username);render()});
-    $('#bChk').onclick=e=>busy(e.target,async()=>{await render();toast('Статус обновлён')});
-    /* bot ulangan bo'lsa token maydoni yashirin; faqat «Сменить токен» bosilganda chiqadi */
-    $('#bTokShow')?.addEventListener('click',e=>{$('#bTokBox').classList.remove('hidden');e.target.remove();$('#bTok').value='';$('#bTok').focus()});
-    $('#bOff')?.addEventListener('click',()=>confirmDlg("Остановка бота","Клиентам перестанут уходить сообщения, новые клиенты не смогут подключиться. Включить снова — кнопкой «Включить бота».",async()=>{await fn('bot',{action:'stop'});toast("Бот остановлен");render()},'Да, остановить'));
-    $('#bOn')?.addEventListener('click',e=>busy(e.target,async()=>{const r=await fn('bot',{action:'setup'});toast('Бот снова включён: @'+r.bot_username);render()}));
-    $('#bAll')?.addEventListener('click',()=>dialog('Сообщение всем',`<p class="mut">Будет отправлено ${linked-muted} клиентам, подключённым к Telegram с включёнными уведомлениями.</p><label class="f">Сообщение<textarea id="ba" rows="5" style="width:100%"></textarea></label>`,
-      {ok:'Отправить',onOk:async d=>{const n=await q(sb.rpc('tg_message',{p_client:null,p_text:d.querySelector('#ba').value}));toast(`Отправлено клиентам: ${n}`);render()}}));
     $('#uAdd').onclick=()=>dialog("Новый сотрудник",`<div class="fg"><label class="f">Имя*<input id="u_n"></label><label class="f">Логин* (латиница)<input id="u_l" autocomplete="off"></label><label class="f">Пароль* (6+ символов)<input id="u_p" type="password" autocomplete="new-password"></label><label class="f">Роль<select id="u_r"><option value="xodim">Сотрудник</option><option value="rukovoditel">Руководитель</option><option value="admin">Администратор</option></select></label></div><p class="mut">Сотрудник будет входить с этим логином и паролем. Сообщите ему пароль сами.</p><p class="mut" style="font-size:12px"><b>Сотрудник</b> — продажи, оплаты, приход, клиенты. <b>Руководитель</b> — всё то же, плюс удаление ошибочных записей и настройка запаса. <b>Администратор</b> — всё, включая сотрудников и Telegram-бот.</p>`,
       {onOk:async ov=>{await fn('users',{action:'create',full_name:ov.querySelector('#u_n').value,login:ov.querySelector('#u_l').value,password:ov.querySelector('#u_p').value,role:ov.querySelector('#u_r').value});toast('Сотрудник добавлен');render()}});
     m.querySelectorAll('[data-ac]').forEach(b=>b.onclick=async()=>{const u=users.find(x=>x.id===b.dataset.ac);await q(sb.from('profiles').update({active:!u.active}).eq('id',u.id));render()});
