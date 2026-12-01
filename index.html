@@ -637,7 +637,7 @@ async function openClient(id){
   /* qoldiq qarz hozirgi qarzdan orqaga qarab hisoblanadi: 200 tadan ko'p amal bo'lsa ham to'g'ri chiqadi */
   ops.reverse();let bal=Number(c.debt_uzs)||0;ops.forEach(o=>{o.b=bal;bal-=o.p-o.m});
   const open=g1.filter(g=>g.qty>g.returned);
-  const ov=dialog(c.name,`<div class="kpis"><div class="card kpi ${c.debt_uzs<0?'grn':'red'}"><div class="l">${c.debt_uzs<0?'Аванс (переплата)':'Долг'}</div><div class="v">${som(Math.abs(c.debt_uzs))}</div><div class="s">${usd(c.debt_usd)} (по курсам на дату получения)</div></div>
+  const ov=dialog(c.name,`<div class="kpis"><div class="card kpi ${c.debt_uzs<0?'grn':'red'}"><div class="l">${c.debt_uzs<0?'Аванс (переплата)':'Долг'}</div><div class="v">${som(Math.abs(c.debt_uzs))}</div><div class="s">${usd(Math.abs(c.debt_usd))} (по курсам на дату получения)</div></div>
     <div class="card kpi amb"><div class="l">Гарантия G1 открыто</div><div class="v">${c.g1_qty} шт.</div><div class="s">на ${som(c.g1_value)} сум</div></div>
     <div class="card kpi"><div class="l">Всего получил / оплатил</div><div class="v" style="font-size:16px">${som(c.taken_uzs)} / ${som(c.paid_uzs)}</div><div class="s">${esc(c.contact||'')} ${esc(c.phone||'')}</div></div></div>
    <div class="cmd"><button class="btn pri" id="cS">+ Продажа</button><button class="btn" id="cG">+ Гарантия</button><button class="btn" id="cP">+ Оплата</button><button class="btn" id="cE">Изменить</button><span class="sp"></span>
