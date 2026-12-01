@@ -333,7 +333,7 @@ function grid(cols,rows,{rowAttr,foot,empty='Нет данных',id}={}){
 /* sarlavhani bosib saralash: holat st={i,d}, konteynerga bir marta ulanadi */
 function attachSort(box,cols,st,draw){box.addEventListener('click',e=>{const th=e.target.closest('th[data-i]');if(!th)return;const i=Number(th.dataset.i);if(!cols[i].v)return;
   st.d=st.i===i?-st.d:1;st.i=i;draw()})}
-function applySort(rows,cols,st){if(st.i==null)return rows;const c=cols[st.i];return rows.sort((a,b)=>{const x=c.v(a),y=c.v(b);return(typeof x==='number'?x-y:String(x??'').localeCompare(String(y??'')))*st.d})}
+function applySort(rows,cols,st){if(st.i==null)return rows;const c=cols[st.i],e=v=>v===''||v==null;return rows.sort((a,b)=>{const x=c.v(a),y=c.v(b);if(e(x)||e(y))return e(x)&&e(y)?0:(e(x)?1:-1);return(typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y)))*st.d})}
 function exportXlsx(name,cols,rows){
   const data=[cols.map(c=>c.x||c.t.replace(/<[^>]+>/g,''))].concat(rows.map(r=>cols.map(c=>c.v?c.v(r):'')));
   const ws=XLSX.utils.aoa_to_sheet(data);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Данные');XLSX.writeFile(wb,`${name}_${today()}.xlsx`)}
@@ -404,7 +404,7 @@ R.parts=async m=>{
    {t:'Хватит на, дн.',h:1,n:1,f:p=>p.days_left==null?'<span class="mut">—</span>':`<span class="${p.days_left<30?'red':''}">${p.days_left} дн.</span>`,v:p=>p.days_left??99999},
    {t:'Заказать',n:1,f:p=>p.to_order>0?`<span class="tag t-r" title="Расход: ${p.avg_month} шт. в месяц${p.days_left!=null?`, хватит на ${p.days_left} дн.`:''}">+${p.to_order}</span>`:'',v:p=>p.to_order},
    {t:'Мин. запас',h:1,n:1,ed:1,f:p=>`<input data-id="${p.id}" data-k="min_qty" value="${p.min_qty}" inputmode="numeric" aria-label="Минимальный запас">`,v:p=>p.min_qty},
-   {t:'Себест. $',n:1,ed:1,f:p=>`<input data-id="${p.id}" data-k="cost_usd" value="${p.cost_usd??''}" inputmode="decimal" aria-label="Себестоимость">`,v:p=>Number(p.cost_usd)||0},
+   {t:'Себест. $',n:1,ed:1,f:p=>`<input data-id="${p.id}" data-k="cost_usd" value="${p.cost_usd??''}" inputmode="decimal" aria-label="Себестоимость">`,v:p=>p.cost_usd==null?'':Number(p.cost_usd)},
    {t:'Цена, сум',n:1,ed:1,f:p=>`<input data-id="${p.id}" data-k="price_uzs" value="${som(p.price_uzs)}" inputmode="numeric" aria-label="Цена">`,v:p=>Number(p.price_uzs)},
    {t:"Стоимость склада",h:1,n:1,f:p=>som(Math.max(p.qty,0)*p.price_uzs),v:p=>Math.max(p.qty,0)*p.price_uzs},
    {t:'',f:p=>`<button class="btn sm" data-edit="${p.id}" title="Изменить">✎</button>`}];
@@ -477,7 +477,7 @@ function importParts(){
     /* bo'sh katak null bo'lib qoladi: bazadagi bor narx 0 bilan almashtirilmaydi */
     const rows=a.slice(hi+1).filter(r=>String(r[c.name]||'').trim()).map(r=>({name:String(r[c.name]).trim(),code:str(cell(r,c.code)),mfg_code:str(cell(r,c.mfg)),
       name_en:str(cell(r,c.en)),grp:str(cell(r,c.grp)),weight_g:cell(r,c.w)==null?null:num(cell(r,c.w)),
-      price_uzs:cell(r,c.price)==null?null:num(cell(r,c.price)),cost_usd:cell(r,c.cost)==null?null:num(cell(r,c.cost))}));
+      price_uzs:cell(r,c.price)==null?null:num(cell(r,c.price)),cost_usd:cell(r,c.cost)==null||!(num(cell(r,c.cost))>0)?null:num(cell(r,c.cost))}));
     ov._rows=rows;ov.querySelector('#i_prev').innerHTML=`Найдено: <b>${rows.length}</b> запчастей${c.price<0?' <span class="red">(столбец цены не найден — цены не изменятся)</span>':''}. Например: ${rows.slice(0,3).map(r=>esc(r.name)+' — '+(r.price_uzs==null?'без цены':som(r.price_uzs)+' сум')).join('; ')}`};
 }
 
