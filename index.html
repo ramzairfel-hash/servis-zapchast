@@ -293,7 +293,7 @@ async function boot(){
   const{data:me}=await sb.from('profiles').select('*').eq('id',session.user.id).maybeSingle();
   if(!me||!me.active){await sb.auth.signOut();toast("Ваша учётная запись отключена",true);return showLogin()}
   S.me=me;$('#login').classList.add('hidden');$('#shell').classList.remove('hidden');
-  $('#meBox').textContent=`${me.full_name} · ${me.role==='admin'?'Администратор':'Сотрудник'}`;
+  $('#meBox').textContent=`${me.full_name} · ${roleName(me.role)}`;
   renderNav();ensureRate();if(!S.bot)fn('bot',{action:'info'}).then(b=>S.bot=b).catch(()=>{});
   const h=location.hash.slice(1);go(PAGES.some(p=>p[0]===h)?h:'dash');
 }
@@ -354,6 +354,10 @@ async function ensureRate(){
 const partById=id=>S.parts.find(p=>p.id==id);
 const clientById=id=>S.clients.find(c=>c.id==id);
 const admin=()=>S.me?.role==='admin';
+/* rollar: admin — hammasi; rukovoditel — admin kabi, faqat xodimlar va bot sozlamasidan tashqari; xodim — kundalik ish */
+const ROLES={admin:'Администратор',rukovoditel:'Руководитель',xodim:'Сотрудник'};
+const roleName=r=>ROLES[r]||ROLES.xodim;
+const mgr=()=>admin()||S.me?.role==='rukovoditel';
 const who=id=>S.users?.find(u=>u.id===id)?.full_name||'';
 /* ruscha ko'plik: 1 клиент, 2 клиента, 5 клиентов */
 const plural=(n,a,b,c)=>{const m=Math.abs(n)%100,d=m%10;return m>10&&m<20?c:d===1?a:d>1&&d<5?b:c};
@@ -554,7 +558,7 @@ function editPart(p){
      const row={name:v('#e_name'),product_id:v('#e_prod')||null,grp:v('#e_grp')||null,code:v('#e_code')||null,mfg_code:v('#e_mfg')||null,name_en:v('#e_en')||null,name_tr:v('#e_tr')||null,
        cost_usd:v('#e_cost')===''?null:num(v('#e_cost')),price_uzs:num(v('#e_price')),min_qty:num(v('#e_min')),weight_g:v('#e_w')===''?null:num(v('#e_w')),active:v('#e_act')==='1'};
      if(p)await q(sb.from('parts').update(row).eq('id',p.id));else await q(sb.from('parts').insert(row));toast('Сохранено');render()}});
-  if(p&&admin()){const b=document.createElement('button');b.className='btn dan';b.textContent="Удалить";b.style.marginRight='auto';ov.querySelector('footer').prepend(b);
+  if(p&&mgr()){const b=document.createElement('button');b.className='btn dan';b.textContent="Удалить";b.style.marginRight='auto';ov.querySelector('footer').prepend(b);
     b.onclick=()=>confirmDlg("Удаление",`Удалить «${p.name}»? Запчасть с движением удалить нельзя — сделайте её «Не используется».`,async()=>{await q(sb.from('parts').delete().eq('id',p.id));ov.remove();toast("Удалено");render()})}
 }
 function adjustStock(){
@@ -659,7 +663,7 @@ async function openOrder(id){
    b.onclick=()=>exportXlsx(`Заказ_${o.id}_${o.suppliers?.name||''}`,[{t:'Код',v:i=>partById(i.part_id)?.code||''},{t:'Код производителя',v:i=>partById(i.part_id)?.mfg_code||''},{t:'Наименование',v:i=>partById(i.part_id)?.name||''},{t:'Модель',v:i=>partById(i.part_id)?.product||''},{t:'Кол-во',v:i=>i.qty},{t:'Цена $',v:i=>Number(i.cost_usd)||''}],o.order_items)}
   if(o.status==='zakaz'){const b=document.createElement('button');b.className='btn';b.textContent="Отметить «В пути»";ft.prepend(b);b.onclick=async()=>{await q(sb.from('orders').update({status:'yolda'}).eq('id',o.id));ov.remove();render()}}
   if(can){const b=document.createElement('button');b.className='btn';b.textContent='Отменить заказ';ft.prepend(b);b.onclick=()=>confirmDlg('Отмена заказа','Заказ будет отменён и не попадёт на склад. Продолжить?',async()=>{await q(sb.from('orders').update({status:'bekor'}).eq('id',o.id));ov.remove();render()},'Да, отменить')}
-  if(admin()){const b=document.createElement('button');b.className='btn dan';b.textContent="Удалить";b.style.marginRight='auto';ft.prepend(b);
+  if(mgr()){const b=document.createElement('button');b.className='btn dan';b.textContent="Удалить";b.style.marginRight='auto';ft.prepend(b);
     b.onclick=()=>confirmDlg("Удаление заказа",o.status==='keldi'?"Этот заказ уже оприходован. При удалении остатки запчастей уменьшатся. Продолжить?":"Удалить заказ?",async()=>{await q(sb.from('orders').delete().eq('id',o.id));ov.remove();toast("Удалено");render()})}
 }
 
@@ -707,7 +711,7 @@ function openSale(s){
   const c=clientById(s.client_id);
   const ov=dialog(`${s.kind==='garantiya'?'Гарантия':'Продажа'} №${s.id}`,`<p>${esc(c?.name||'')} · ${dt(s.sale_date)} · курс ${rt(s.usd_rate)}${s.kotyol?` · Котёл: ${esc(s.kotyol)}`:''}${s.note?` · ${esc(s.note)}`:''}</p>
    ${grid([{t:'Запчасть',f:i=>esc(partById(i.part_id)?.name||'')},{t:'Кол-во',n:1,f:i=>i.qty},{t:'Цена, сум',n:1,f:i=>som(i.price_uzs)},{t:'Сумма, сум',n:1,f:i=>som(i.qty*i.price_uzs)},{t:'Себест. $',n:1,f:i=>usd(i.cost_usd)}],s.sale_items,{foot:['Итого',s.sale_items.reduce((a,i)=>a+i.qty,0),'',som(s.total_uzs),usd(s.sale_items.reduce((a,i)=>a+i.qty*(Number(i.cost_usd)||0),0))]})}`);
-  if(admin()){const b=document.createElement('button');b.className='btn dan';b.textContent="Удалить (ошибочная запись)";b.style.marginRight='auto';ov.querySelector('footer').prepend(b);
+  if(mgr()){const b=document.createElement('button');b.className='btn dan';b.textContent="Удалить (ошибочная запись)";b.style.marginRight='auto';ov.querySelector('footer').prepend(b);
     b.onclick=()=>confirmDlg("Удаление записи","Запчасти вернутся на склад, долг клиента уменьшится, и ему в Telegram уйдёт сообщение об исправлении.",async()=>{const inCard=document.querySelectorAll('.ov').length>2;await q(sb.from('sales').delete().eq('id',s.id));ov.remove();toast("Удалено");await loadAll(true);if(inCard)openClient(s.client_id);render()})}
 }
 
@@ -739,7 +743,7 @@ function editClient(c){
    {onOk:async ov=>{const v=s=>ov.querySelector(s).value.trim();if(!v('#c_n'))throw new Error('Введите название');
      const row={name:v('#c_n'),type:v('#c_t'),city:v('#c_city')||null,contact:v('#c_ct')||null,phone:v('#c_ph')||null,note:v('#c_no')||null,active:v('#c_a')==='1'};
      if(c)await q(sb.from('clients').update(row).eq('id',c.id));else await q(sb.from('clients').insert(row));toast('Сохранено');await loadAll(true);if(c)openClient(c.id);render()}});
-  if(c&&admin()){const b=document.createElement('button');b.className='btn dan';b.textContent="Удалить";b.style.marginRight='auto';ov.querySelector('footer').prepend(b);
+  if(c&&mgr()){const b=document.createElement('button');b.className='btn dan';b.textContent="Удалить";b.style.marginRight='auto';ov.querySelector('footer').prepend(b);
     b.onclick=()=>confirmDlg("Удаление клиента","Клиента с операциями удалить нельзя — сделайте его «Неактивен».",async()=>{await q(sb.from('clients').delete().eq('id',c.id));ov.remove();document.querySelectorAll('.ov').forEach(o=>o.remove());render()})}
 }
 async function openClient(id){
@@ -800,7 +804,7 @@ R.pays=async m=>{
   const[,pays]=await Promise.all([loadAll(),q(sb.from('payments').select('*').order('pay_date',{ascending:false}).order('id',{ascending:false}).limit(500))]);
   const all=[{t:'Дата',f:p=>dt(p.pay_date),v:p=>p.pay_date},{t:'Клиент',f:p=>esc(clientById(p.client_id)?.name||''),v:p=>clientById(p.client_id)?.name||''},{t:'Сумма, сум',n:1,f:p=>`<b>${som(p.amount_uzs)}</b>`,v:p=>Number(p.amount_uzs)},
    {t:'Курс',h:1,n:1,f:p=>rt(p.usd_rate),v:p=>Number(p.usd_rate)},{t:'Сумма $',h:1,n:1,f:p=>p.usd_rate?usd(p.amount_uzs/p.usd_rate):'',v:p=>p.usd_rate?Math.round(p.amount_uzs/p.usd_rate*100)/100:''},{t:'Способ',f:p=>esc(p.method),v:p=>p.method},{t:'Примечание',f:p=>esc(p.note||''),v:p=>p.note||''},{t:'Кто',h:1,f:p=>esc(who(p.created_by)),v:p=>who(p.created_by)},
-   {t:'',f:p=>admin()?`<button class="btn sm dan" data-dp="${p.id}" aria-label="Удалить" title="Удалить">×</button>`:''}];
+   {t:'',f:p=>mgr()?`<button class="btn sm dan" data-dp="${p.id}" aria-label="Удалить" title="Удалить">×</button>`:''}];
   const cols=all.filter(c=>!c.h);
   m.innerHTML=`<h1>Оплаты</h1><div class="cmd"><button class="btn pri" id="newP">+ Принять оплату</button><button class="btn" id="expY">Выгрузить в Excel</button></div>${grid(cols,pays,{foot:['Итого: '+pays.length,'',som(pays.reduce((a,p)=>a+Number(p.amount_uzs),0)),'','',''],empty:'Оплат пока нет'})}`;
   $('#newP').onclick=()=>newPayment();$('#expY').onclick=()=>exportXlsx("Оплаты",all.filter(c=>c.v),pays);
@@ -830,7 +834,7 @@ R.set=async m=>{
   const [,rates,users,logs,st,cfg]=await Promise.all([loadAll(),q(sb.from('rates').select('*').order('day',{ascending:false}).limit(10)),
     q(sb.from('profiles').select('*').order('created_at')),q(sb.rpc('tg_log_list',{p_limit:20})),
     fn('bot',{action:admin()?'status':'info'}).catch(e=>({reason:e.message})),
-    admin()?q(sb.from('settings').select('key,value').in('key',['bot_token','stock_months'])):Promise.resolve([])]);
+    mgr()?q(sb.from('settings').select('key,value').in('key',admin()?['bot_token','stock_months']:['stock_months'])):Promise.resolve([])]);
   S.bot={bot_username:st.bot_username||null,enabled:st.enabled};
   const cv=k=>cfg.find(x=>x.key===k)?.value||'';
   const months=S.parts[0]?.stock_months||Number(cv('stock_months'))||3;
@@ -848,19 +852,19 @@ R.set=async m=>{
     :`<p>${S.bot.bot_username?`Бот: <b>@${esc(S.bot.bot_username)}</b> ${S.bot.enabled===false?'<span class="tag t-a">остановлен</span>':'<span class="tag t-g">работает</span>'}`:'<span class="tag t-n">Бот не подключён</span>'} · подключено клиентов: ${linked} / ${actv}</p>`;
   m.innerHTML=`<h1>Настройки</h1>
   <div class="card acct"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4 0-9 2-9 5v3h18v-3c0-3-5-5-9-5z"/></svg>
-   <div class="who"><b>${esc(S.me.full_name)}</b><span class="mut">Логин: ${esc(S.me.login||'')} · ${admin()?'Администратор':'Сотрудник'}</span></div>
-   <button class="btn" id="myPw"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3z"/></svg>Сменить пароль</button></div>
+   <div class="who"><b>${esc(S.me.full_name)}</b><span class="mut">Логин: ${esc(S.me.login||'')} · ${roleName(S.me.role)}</span></div>
+   <button class="btn" id="myEd">Изменить аккаунт</button><button class="btn" id="myPw"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3z"/></svg>Сменить пароль</button></div>
   <div class="cols">
    <div class="card"><h2>Курс доллара</h2><p class="mut" style="margin-top:-4px">Обновляется сам каждый день с сайта ЦБ.</p>
     <div class="row"><button class="btn" id="rUpd">Обновить из интернета</button><input id="rMan" inputmode="decimal" placeholder="Вручную: 12 050" style="width:130px"><button class="btn" id="rSave">Сохранить как курс на сегодня</button></div>
     <div class="lst" style="margin-top:8px">${rates.slice(0,3).map(r=>`<div><span>${dt(r.day)}</span><span><b>${rt(r.usd)}</b> <span class="mut">${esc(r.source||'')}</span></span></div>`).join('')}</div></div>
    <div class="card"><h2>Запас на складе</h2>
-    ${admin()?`<div class="row"><label class="f" style="flex:0 0 160px">Запас, месяцев<input id="zM" inputmode="numeric" value="${esc(cv('stock_months')||'3')}"></label><button class="btn" id="zSave" style="align-self:end">Сохранить</button></div>`:`<p>Запас: <b>${months} мес.</b></p>`}
+    ${mgr()?`<div class="row"><label class="f" style="flex:0 0 160px">Запас, месяцев<input id="zM" inputmode="numeric" value="${esc(cv('stock_months')||'3')}"></label><button class="btn" id="zSave" style="align-self:end">Сохранить</button></div>`:`<p>Запас: <b>${months} мес.</b></p>`}
     <p class="mut" style="font-size:12px">«Нужно заказать» считается так, чтобы запаса хватало ровно на столько месяцев по среднему расходу.</p></div>
   </div>
   ${admin()?`<div class="card" style="margin-bottom:12px"><div class="row"><h2 style="flex:1;margin:0">Сотрудники</h2><button class="btn pri" id="uAdd">+ Добавить сотрудника</button></div><br>
-   ${grid([{t:'Имя',f:u=>esc(u.full_name)},{t:'Логин',f:u=>esc(u.login)},{t:'Роль',f:u=>u.role==='admin'?'<span class="tag t-g">Администратор</span>':'<span class="tag t-b">Сотрудник</span>'},{t:'Статус',f:u=>u.active?'Активен':'<span class="red">Заблокирован</span>'},
-     {t:'',f:u=>u.id===S.me.id?'<span class="mut">вы</span>':`<button class="btn sm" data-pw="${u.id}">Пароль</button> <button class="btn sm" data-ac="${u.id}">${u.active?'Заблокировать':'Разблокировать'}</button> <button class="btn sm" data-rl="${u.id}">${u.role==='admin'?'Сделать сотрудником':'Сделать админом'}</button> <button class="btn sm dan" data-du="${u.id}">×</button>`}],users)}</div>`:''}
+   ${grid([{t:'Имя',f:u=>esc(u.full_name)},{t:'Логин',f:u=>esc(u.login)},{t:'Роль',f:u=>`<span class="tag ${u.role==='admin'?'t-g':u.role==='rukovoditel'?'t-b':'t-n'}">${roleName(u.role)}</span>`},{t:'Статус',f:u=>u.active?'Активен':'<span class="red">Заблокирован</span>'},
+     {t:'',f:u=>`<button class="btn sm" data-ed="${u.id}">Изменить</button> `+(u.id===S.me.id?'<span class="mut">вы</span>':`<button class="btn sm" data-ac="${u.id}">${u.active?'Заблокировать':'Разблокировать'}</button> <button class="btn sm dan" data-du="${u.id}" aria-label="Удалить" title="Удалить">×</button>`)}],users)}</div>`:''}
   <div class="card" style="margin-bottom:12px"><h2>Telegram-бот</h2>${botLine}
     ${admin()?`<div id="bTokBox" class="${st.bot_username?'hidden':''}"><p class="mut" style="font-size:12px;margin:10px 0 6px">Токен бота (из @BotFather):</p>
     <div class="row"><input id="bTok" type="password" placeholder="Токен бота" value="${esc(cv('bot_token'))}" style="flex:1" autocomplete="off"><button class="btn pri" id="bSet">Сохранить и подключить</button></div></div>
@@ -872,8 +876,21 @@ R.set=async m=>{
    ${grid([{t:'Время',f:l=>new Date(l.created_at).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'})},{t:'Клиент',f:l=>esc(clientById(l.client_id)?.name||'—')},
      {t:'Тип',f:l=>`<span class="tag ${(KIND[l.kind]||['',''])[1]}">${(KIND[l.kind]||[esc(l.kind)])[0]}</span>`},{t:'Текст',f:l=>`<span title="${esc(l.text)}">${esc(l.text.replace(/\n+/g,' · ').slice(0,90))}</span>`},{t:'Статус',f:stTag}],logs,{empty:'Сообщений пока не было'})}</div>`;
   $('#myPw').onclick=()=>$('#meBox').click();
+  /* akkauntni tahrirlash: admin — istalgan xodimni (ism, login, rol, parol); boshqalar — o'zini (ism, login, parol) */
+  const editAcc=u=>{const self=u.id===S.me.id,canRole=admin()&&!self;
+    dialog(self?'Мой аккаунт':'Аккаунт сотрудника',`<div class="fg"><label class="f">Имя*<input id="a_n" value="${esc(u.full_name)}"></label><label class="f">Логин* (латиница)<input id="a_l" value="${esc(u.login||'')}" autocomplete="off"></label>
+     <label class="f">Роль${canRole?`<select id="a_r">${Object.entries(ROLES).map(([k,v])=>`<option value="${k}" ${(u.role||'xodim')===k?'selected':''}>${v}</option>`).join('')}</select>`:`<input value="${roleName(u.role)}" disabled>`}</label>
+     <label class="f">Новый пароль <span class="mut">(пусто — не менять)</span><input id="a_p" type="password" autocomplete="new-password"></label></div>
+     <p class="mut" style="font-size:12px"><b>Сотрудник</b> — продажи, оплаты, приход, клиенты. <b>Руководитель</b> — всё то же, плюс удаление ошибочных записей и настройка запаса. <b>Администратор</b> — всё, включая сотрудников и Telegram-бот.</p>`,
+     {ok:'Сохранить',onOk:async ov=>{const body={action:'update',user_id:u.id,full_name:ov.querySelector('#a_n').value,login:ov.querySelector('#a_l').value};
+       if(canRole)body.role=ov.querySelector('#a_r').value;const pw=ov.querySelector('#a_p').value;if(pw)body.password=pw;
+       const r=await fn('users',body);
+       if(self){const{data:me}=await sb.from('profiles').select('*').eq('id',S.me.id).maybeSingle();if(me){S.me=me;$('#meBox').textContent=`${me.full_name} · ${roleName(me.role)}`}}
+       toast(r.login_changed?`Сохранено. Новый логин для входа: ${body.login.trim().toLowerCase()}`:'Сохранено');render()}})};
+  $('#myEd').onclick=()=>editAcc(S.me);
   $('#rUpd').onclick=async()=>{try{const r=await fn('kurs');toast(`Курс: ${rt(r.usd)} (${r.source})`);await ensureRate();render()}catch(e){toast(e.message,true)}};
   $('#rSave').onclick=async()=>{const v=num($('#rMan').value);if(!v)return toast('Введите курс',true);await q(sb.from('rates').upsert({day:today(),usd:v,source:"вручную"}));await ensureRate();toast('Сохранено');render()};
+  $('#zSave')?.addEventListener('click',async()=>{const v=Math.round(num($('#zM').value));if(v<1||v>24)return toast('Введите от 1 до 24 месяцев',true);await q(sb.from('settings').update({value:String(v)}).eq('key','stock_months'));toast(`Запас: ${v} мес.`);render()});
   if(admin()){
     const busy=async(b,f)=>{b.disabled=true;try{await f()}catch(e){toast(e.message,true)}finally{b.disabled=false}};
     $('#bSet').onclick=e=>busy(e.target,async()=>{await q(sb.from('settings').update({value:$('#bTok').value.trim()||null}).eq('key','bot_token'));const r=await fn('bot',{action:'setup'});toast('Бот подключён: @'+r.bot_username);render()});
@@ -884,12 +901,10 @@ R.set=async m=>{
     $('#bOn')?.addEventListener('click',e=>busy(e.target,async()=>{const r=await fn('bot',{action:'setup'});toast('Бот снова включён: @'+r.bot_username);render()}));
     $('#bAll')?.addEventListener('click',()=>dialog('Сообщение всем',`<p class="mut">Будет отправлено ${linked-muted} клиентам, подключённым к Telegram с включёнными уведомлениями.</p><label class="f">Сообщение<textarea id="ba" rows="5" style="width:100%"></textarea></label>`,
       {ok:'Отправить',onOk:async d=>{const n=await q(sb.rpc('tg_message',{p_client:null,p_text:d.querySelector('#ba').value}));toast(`Отправлено клиентам: ${n}`);render()}}));
-    $('#zSave').onclick=async()=>{const v=Math.round(num($('#zM').value));if(v<1||v>24)return toast('Введите от 1 до 24 месяцев',true);await q(sb.from('settings').update({value:String(v)}).eq('key','stock_months'));toast(`Запас: ${v} мес.`);render()};
-    $('#uAdd').onclick=()=>dialog("Новый сотрудник",`<div class="fg"><label class="f">Имя*<input id="u_n"></label><label class="f">Логин* (латиница)<input id="u_l" autocomplete="off"></label><label class="f">Пароль* (6+ символов)<input id="u_p" type="password" autocomplete="new-password"></label><label class="f">Роль<select id="u_r"><option value="xodim">Сотрудник</option><option value="admin">Администратор</option></select></label></div><p class="mut">Сотрудник будет входить с этим логином и паролем. Сообщите ему пароль сами.</p>`,
+    $('#uAdd').onclick=()=>dialog("Новый сотрудник",`<div class="fg"><label class="f">Имя*<input id="u_n"></label><label class="f">Логин* (латиница)<input id="u_l" autocomplete="off"></label><label class="f">Пароль* (6+ символов)<input id="u_p" type="password" autocomplete="new-password"></label><label class="f">Роль<select id="u_r"><option value="xodim">Сотрудник</option><option value="rukovoditel">Руководитель</option><option value="admin">Администратор</option></select></label></div><p class="mut">Сотрудник будет входить с этим логином и паролем. Сообщите ему пароль сами.</p><p class="mut" style="font-size:12px"><b>Сотрудник</b> — продажи, оплаты, приход, клиенты. <b>Руководитель</b> — всё то же, плюс удаление ошибочных записей и настройка запаса. <b>Администратор</b> — всё, включая сотрудников и Telegram-бот.</p>`,
       {onOk:async ov=>{await fn('users',{action:'create',full_name:ov.querySelector('#u_n').value,login:ov.querySelector('#u_l').value,password:ov.querySelector('#u_p').value,role:ov.querySelector('#u_r').value});toast('Сотрудник добавлен');render()}});
-    m.querySelectorAll('[data-pw]').forEach(b=>b.onclick=()=>dialog('Новый пароль',`<label class="f">Новый пароль (6+ символов)<input id="np" type="password" autocomplete="new-password"></label>`,{size:'sm',onOk:async ov=>{await fn('users',{action:'set_password',user_id:b.dataset.pw,password:ov.querySelector('#np').value});toast('Пароль изменён')}}));
     m.querySelectorAll('[data-ac]').forEach(b=>b.onclick=async()=>{const u=users.find(x=>x.id===b.dataset.ac);await q(sb.from('profiles').update({active:!u.active}).eq('id',u.id));render()});
-    m.querySelectorAll('[data-rl]').forEach(b=>b.onclick=async()=>{const u=users.find(x=>x.id===b.dataset.rl);await q(sb.from('profiles').update({role:u.role==='admin'?'xodim':'admin'}).eq('id',u.id));render()});
+    m.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>editAcc(users.find(x=>x.id===b.dataset.ed)));
     m.querySelectorAll('[data-du]').forEach(b=>b.onclick=()=>confirmDlg("Удаление сотрудника","Учётная запись будет удалена полностью. Его записи останутся.",async()=>{await fn('users',{action:'delete',user_id:b.dataset.du});toast('Сотрудник удалён');render()}));
   }
 };
