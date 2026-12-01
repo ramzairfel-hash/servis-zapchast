@@ -167,6 +167,15 @@ code{background:var(--code);padding:1px 5px;border-radius:3px;font-size:12px;ove
 .pt td.l2{font-size:12.5px;color:var(--ink2)}
 .pt td.nm small{display:block;color:var(--ink2);font-size:12px;line-height:1.3;margin-top:1px}
 .pt tr.off td{opacity:.55}
+/* Excel'dagi guruhlash: ustunlar ustida chiziq va «−/+» tugma */
+.pt thead tr.og th{top:0;height:20px;padding:0;border:0;background:var(--bg);cursor:default}
+.pt thead tr.og th.rn{background:var(--bg)}
+.pt thead tr.hd th{top:20px}
+.pt .ogl{position:absolute;left:6px;right:20px;top:9px;border-top:1px solid var(--ink2)}
+.pt .ogl::before{content:"";position:absolute;left:0;top:0;height:6px;border-left:1px solid var(--ink2)}
+.ogb{position:absolute;right:2px;top:2px;width:16px;height:16px;line-height:13px;padding:0;border:1px solid var(--ink2);border-radius:2px;background:var(--ctl);color:var(--ink);font-size:13px;font-weight:600;cursor:pointer;text-align:center}
+.ogb:hover{background:var(--ctlh)}
+.pt th.ph,.pt td.ph{width:24px;min-width:24px;max-width:24px;padding:0;background:var(--hd);cursor:default}
 .pt tr.band td{background:var(--green-l);color:var(--green-d);font-weight:600;height:34px;cursor:pointer;border-bottom:1px solid var(--line2)}
 .pt tr.band td.rn{background:var(--green-l);color:var(--green-d)}
 .pt tbody tr.band:hover td{background:var(--green-l)}
@@ -446,27 +455,29 @@ R.parts=async m=>{
   await loadAll();
   const f=S.pf||(S.pf={s:'',prod:'',grp:'',low:false,closed:new Set()});
   if(S.partsProd){f.prod=S.partsProd;S.partsProd=''}
-  const multiModel=new Set(S.parts.map(p=>p.product_id)).size>1;
-  /* all: Excel'ga yuklanadigan barcha ustunlar; h:1 bo'lganlari ekranda ko'rinmaydi */
-  const all=[
-   {t:'Код (Part code)',x:'Код (Part code)',w:150,f:p=>codeCell(p.code),v:p=>p.code||''},
-   {t:'Код производителя',x:'Код производителя',w:150,f:p=>codeCell(p.mfg_code),v:p=>p.mfg_code||''},
-   {t:'Наименование (RU)',x:'Наименование',c:'nm',f:p=>`<b>${esc(p.name)}</b>`,v:p=>p.name},
-   {t:'Description (EN)',c:'nm l2',f:p=>esc(p.name_en||''),v:p=>p.name_en||''},
-   {t:'Tanımlama (TR)',c:'nm l2',f:p=>esc(p.name_tr||''),v:p=>p.name_tr||''},
-   {t:'Модель',h:!multiModel,f:p=>esc(p.product||''),v:p=>p.product||''},
-   {t:'Группа',h:1,v:p=>p.grp||''},
-   {t:'Вес, г',h:1,n:1,v:p=>p.weight_g==null?'':Number(p.weight_g)},
-   {t:'Остаток',n:1,f:p=>p.qty,v:p=>p.qty},
-   {t:'В пути',n:1,f:p=>p.on_way||'',v:p=>p.on_way},
-   {t:'Расход/мес',h:1,n:1,v:p=>Number(p.avg_month)},
-   {t:'Заказать',n:1,f:p=>p.to_order>0?`<span class="tag t-r">+${p.to_order}</span>`:'',v:p=>p.to_order},
-   {t:'Мин. запас',h:1,n:1,v:p=>p.min_qty},
-   {t:'Себест. $',n:1,ed:1,f:p=>`<input data-id="${p.id}" data-k="cost_usd" value="${p.cost_usd??''}" inputmode="decimal" aria-label="Себестоимость">`,v:p=>p.cost_usd==null?'':Number(p.cost_usd)},
-   {t:'Цена, сум',n:1,ed:1,f:p=>`<input data-id="${p.id}" data-k="price_uzs" value="${som(p.price_uzs)}" inputmode="numeric" aria-label="Цена">`,v:p=>Number(p.price_uzs)},
-   {t:'Стоимость склада',h:1,n:1,v:p=>Math.max(p.qty,0)*p.price_uzs}];
-  const cols=all.filter(c=>!c.h);
   const gname=g=>String(g||'Без группы').replace(/^\d+\.\s*/,'');
+  /* ustunlar tartibi — texnik topshiriq bo'yicha (Jamol, 01.12.2026). og:1 — «+/−» bilan yashiriladigan 4 ustun (kodlar va tarjimalar) */
+  const all=[
+   {k:'mfg',og:1,t:'Manufacturing Code',w:140,f:p=>codeCell(p.mfg_code),v:p=>p.mfg_code||''},
+   {k:'code',og:1,t:'Part Code',w:140,f:p=>codeCell(p.code),v:p=>p.code||''},
+   {k:'tr',og:1,t:'Tanımlama',c:'nm l2',f:p=>esc(p.name_tr||''),v:p=>p.name_tr||''},
+   {k:'en',og:1,t:'Description',c:'nm l2',f:p=>esc(p.name_en||''),v:p=>p.name_en||''},
+   {k:'prod',t:'Модель',f:p=>esc(p.product||''),v:p=>p.product||''},
+   {k:'grp',t:'Группа',f:p=>esc(p.grp?gname(p.grp):''),v:p=>p.grp||''},
+   {k:'name',t:'Наименование',c:'nm',f:p=>`<b>${esc(p.name)}</b>`,v:p=>p.name},
+   {k:'qty',t:'Остаток',n:1,f:p=>p.qty,v:p=>p.qty},
+   {k:'way',t:'В пути',n:1,f:p=>p.on_way||'',v:p=>p.on_way},
+   {k:'ord',t:'Заказать',n:1,f:p=>p.to_order>0?`<span class="tag t-r">+${p.to_order}</span>`:'',v:p=>p.to_order},
+   {k:'cost',t:'Себест. $',n:1,ed:1,f:p=>`<input data-id="${p.id}" data-k="cost_usd" value="${p.cost_usd??''}" inputmode="decimal" aria-label="Себестоимость">`,v:p=>p.cost_usd==null?'':Number(p.cost_usd)},
+   {k:'price',t:'Цена, сум',n:1,ed:1,f:p=>`<input data-id="${p.id}" data-k="price_uzs" value="${som(p.price_uzs)}" inputmode="numeric" aria-label="Цена">`,v:p=>Number(p.price_uzs)},
+   {t:'Вес, г',h:1,n:1,v:p=>p.weight_g==null?'':Number(p.weight_g)},
+   {t:'Расход/мес',h:1,n:1,v:p=>Number(p.avg_month)},
+   {t:'Мин. запас',h:1,n:1,v:p=>p.min_qty},
+   {t:'Стоимость склада',h:1,n:1,v:p=>Math.max(p.qty,0)*p.price_uzs}];
+  let ogHidden=false;try{ogHidden=localStorage.getItem('sz_og')==='1'}catch(e){}
+  const OGPH={k:'ogph',ph:1,t:'',w:24,f:()=>''};
+  let cols=[];
+  const setCols=()=>{const v=all.filter(c=>!c.h);cols=ogHidden?[OGPH,...v.filter(c=>!c.og)]:v};setCols();
   const gsort=(a,b)=>String(a||'я').localeCompare(String(b||'я'),'ru',{numeric:true});
   m.innerHTML=`<h1>Запчасти</h1>
   <div class="cmd"><input type="search" id="fs" class="big" placeholder="Поиск: название или любой код" value="${esc(f.s)}">
@@ -488,17 +499,21 @@ R.parts=async m=>{
     drawChips();
     if(!rows.length){$('#pg').innerHTML=`<div class="gridwrap"><div class="empty">${!S.parts.length?'Запчастей пока нет — добавьте или импортируйте из Excel':(f.prod&&!S.parts.some(p=>p.product_id==f.prod))?`У модели «${esc(S.products.find(x=>x.id==f.prod)?.name||'')}» пока нет запчастей. Загрузите её список через «Импорт из Excel» или добавьте кнопкой «Новая запчасть».`:'Ничего не найдено'}</div></div>`;return}
     const bands=st.i==null&&!s;let html='',n=0,last=null;
-    const head=`<tr><th class="rn"></th>${cols.map((c,i)=>`<th class="${c.n?'n':''}" data-i="${i}"${c.w?` style="width:${c.w}px"`:''}>${c.t}${st.i===i?(st.d>0?' ▲':' ▼'):''}</th>`).join('')}</tr>`;
+    const ogN=cols.filter(c=>c.og).length;
+    const og=`<tr class="og"><th class="rn"></th>${ogHidden?`<th class="ogc"><button class="ogb" data-og title="Показать коды и переводы">+</button></th><th colspan="${cols.length-1}"></th>`
+      :`<th colspan="${ogN}" class="ogc"><span class="ogl"></span><button class="ogb" data-og title="Скрыть коды и переводы">−</button></th><th colspan="${cols.length-ogN}"></th>`}</tr>`;
+    const head=og+`<tr class="hd"><th class="rn"></th>${cols.map((c,i)=>`<th class="${c.n?'n':''}${c.ph?' ph':''}"${c.v?` data-i="${i}"`:''}${c.w?` style="width:${c.w}px"`:''}>${c.t}${st.i===i?(st.d>0?' ▲':' ▼'):''}</th>`).join('')}</tr>`;
     for(const p of rows){
       if(bands&&(p.grp||'')!==last){last=p.grp||'';const k=rows.filter(r=>(r.grp||'')===last);
         html+=`<tr class="band" data-band="${esc(last)}"><td class="rn">${f.closed.has(last)?'▸':'▾'}</td><td colspan="${cols.length}">${esc(gname(last))} <span class="mut">· ${k.length} ${plural(k.length,'позиция','позиции','позиций')} · остаток ${k.reduce((a,r)=>a+Math.max(r.qty,0),0)} шт.</span></td></tr>`}
       if(bands&&f.closed.has(p.grp||''))continue;
-      html+=`<tr class="click${p.active?'':' off'}" data-id="${p.id}"><td class="rn">${++n}</td>${cols.map(c=>`<td class="${c.n?'n':''}${c.ed?' ed':''}${c.c?' '+c.c:''}">${c.f(p)}</td>`).join('')}</tr>`}
-    const foot=cols.map(c=>c.t==='Наименование (RU)'?`Итого: ${rows.length}`:c.t==='Остаток'?rows.reduce((a,p)=>a+p.qty,0):c.t==='В пути'?(rows.reduce((a,p)=>a+p.on_way,0)||''):c.t==='Заказать'?(rows.reduce((a,p)=>a+p.to_order,0)||''):'');
+      html+=`<tr class="click${p.active?'':' off'}" data-id="${p.id}"><td class="rn">${++n}</td>${cols.map(c=>`<td class="${c.n?'n':''}${c.ed?' ed':''}${c.c?' '+c.c:''}${c.ph?' ph':''}">${c.f(p)}</td>`).join('')}</tr>`}
+    const foot=cols.map(c=>c.k==='name'?`Итого: ${rows.length}`:c.k==='qty'?rows.reduce((a,p)=>a+p.qty,0):c.k==='way'?(rows.reduce((a,p)=>a+p.on_way,0)||''):c.k==='ord'?(rows.reduce((a,p)=>a+p.to_order,0)||''):'');
     $('#pg').innerHTML=`<div class="gridwrap"><table class="grid pt"><thead>${head}</thead><tbody>${html}</tbody><tfoot><tr><td class="rn"></td>${foot.map((x,i)=>`<td class="${cols[i].n?'n':''}">${x}</td>`).join('')}</tr></tfoot></table></div>`;
     bind()};
   /* saralash: 1-bosish o'sish, 2-kamayish, 3-guruhlarga qaytish */
   $('#pg').addEventListener('click',e=>{
+    if(e.target.closest('[data-og]')){ogHidden=!ogHidden;try{localStorage.setItem('sz_og',ogHidden?'1':'0')}catch(_){}st.i=null;setCols();draw();return}
     const th=e.target.closest('th[data-i]');if(th){const i=Number(th.dataset.i);if(!cols[i].v)return;if(st.i===i){if(st.d>0)st.d=-1;else st.i=null}else{st.i=i;st.d=1}draw();return}
     const cd=e.target.closest('.cd');if(cd){e.stopPropagation();copyText(cd.dataset.v);return}
     if(e.target.closest('td.ed'))return;
