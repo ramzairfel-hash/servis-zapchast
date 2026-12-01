@@ -102,6 +102,12 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
 .lines td{vertical-align:middle}
 .lines input{width:100%}
 .total{font-size:18px;font-weight:600;text-align:right;margin-top:8px}
+/* yuklanish chizig'i va yangilanayotgan sahifa */
+#busy{position:fixed;top:0;left:0;height:3px;width:100%;z-index:70;background:linear-gradient(90deg,transparent,#9be7b8,transparent);background-size:40% 100%;background-repeat:no-repeat;opacity:0;transition:opacity .2s;pointer-events:none}
+#busy.on{opacity:1;animation:busy 1s linear infinite}
+@keyframes busy{from{background-position:-40% 0}to{background-position:140% 0}}
+main.loading{opacity:.6;transition:opacity .15s;pointer-events:none}
+@media(prefers-reduced-motion:reduce){#busy.on{animation:none;background:#9be7b8}}
 /* toast */
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:60;display:grid;gap:8px}
 .ts{background:#323130;color:#fff;padding:10px 16px;border-radius:4px;box-shadow:var(--sh);max-width:90vw}
@@ -176,7 +182,7 @@ code{background:var(--code);padding:1px 5px;border-radius:3px;font-size:12px;ove
     <main id="main"></main>
   </div>
 </div>
-<div id="toast"></div>
+<div id="busy" aria-hidden="true"></div><div id="toast"></div>
 
 <script>
 {
@@ -204,8 +210,12 @@ function errText(e){const c=e?.code,m=String(e?.message||e||'');
   if(/Failed to fetch|NetworkError|Load failed/i.test(m))return 'Нет связи с сервером. Проверьте интернет';
   return m}
 /* q: xato bir marta ko'rsatiladi (shown=true), dialog uni qayta ko'rsatmaydi */
-async function q(p){const{data,error}=await p;if(error){const er=new Error(errText(error));er.shown=true;toast(er.message,true);throw er}return data}
-async function fn(name,body){const{data:{session}}=await sb.auth.getSession();
+/* yuqoridagi ingichka chiziq: server bilan aloqa davom etayotganini ko'rsatadi */
+let busyN=0,busyT=null;const busy=d=>{busyN=Math.max(0,busyN+d);const b=document.getElementById('busy');if(!b)return;clearTimeout(busyT);
+  if(busyN>0)busyT=setTimeout(()=>b.classList.add('on'),120);else b.classList.remove('on')};
+async function q(p){busy(1);let r;try{r=await p}finally{busy(-1)}const{data,error}=r;if(error){const er=new Error(errText(error));er.shown=true;toast(er.message,true);throw er}return data}
+async function fn(name,body){busy(1);try{return await fn0(name,body)}finally{busy(-1)}}
+async function fn0(name,body){const{data:{session}}=await sb.auth.getSession();
   const r=await fetch(`${SB_URL}/functions/v1/${name}`,{method:'POST',headers:{'Content-Type':'application/json',apikey:SB_KEY,Authorization:'Bearer '+(session?.access_token||SB_KEY)},body:JSON.stringify(body||{})});
   const j=await r.json().catch(()=>({}));if(!r.ok||j.error){throw new Error(j.error||('Ошибка '+r.status))}return j}
 
@@ -229,7 +239,7 @@ async function boot(){
   if(!me||!me.active){await sb.auth.signOut();toast("Ваша учётная запись отключена",true);return showLogin()}
   S.me=me;$('#login').classList.add('hidden');$('#shell').classList.remove('hidden');
   $('#meBox').textContent=`${me.full_name} · ${me.role==='admin'?'Администратор':'Сотрудник'}`;
-  renderNav();await loadAll();await ensureRate();
+  renderNav();ensureRate();if(!S.bot)fn('bot',{action:'info'}).then(b=>S.bot=b).catch(()=>{});
   const h=location.hash.slice(1);go(PAGES.some(p=>p[0]===h)?h:'dash');
 }
 async function showLogin(){
@@ -262,18 +272,25 @@ function renderNav(){$('#nav').innerHTML=PAGES.map(([k,t])=>`<a data-p="${k}"><s
   $('#nav').onclick=e=>{const a=e.target.closest('a');if(!a)return;$('#nav').classList.remove('open');if(a.dataset.pw)$('#meBox').click();else go(a.dataset.p)}}
 /* telefonda menyu tashqarisiga bosilsa yopiladi */
 document.addEventListener('click',e=>{const n=$('#nav');if(n.classList.contains('open')&&!n.contains(e.target)&&!e.target.closest('#menuBtn'))n.classList.remove('open')});
-function go(p){S.page=p;location.hash=p;document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p));render()}
+function go(p){S.page=p;location.hash=p;document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p));render(false)}
 window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(S.me&&h&&h!==S.page&&PAGES.some(p=>p[0]===h))go(h)});
 
 /* ---------- data ---------- */
-async function loadAll(){
+/* S.fresh: saqlashdan keyin true (albatta yangilanadi); oddiy o'tishda 60 soniyalik kesh ishlatiladi */
+let loadingP=null;
+async function loadAll(force){
+  if(!force&&!S.fresh&&S.loadedAt&&Date.now()-S.loadedAt<60000)return;
+  if(loadingP)return loadingP;
+  loadingP=(async()=>{
   const[p,c,s,pr,u]=await Promise.all([
     q(sb.from('v_parts').select('*').order('grp').order('name')),
     q(sb.from('v_clients').select('*').order('name')),
     q(sb.from('suppliers').select('*').order('name')),
     q(sb.from('products').select('*').order('name')),
     q(sb.from('profiles').select('id,full_name'))]);
-  S.parts=p;S.clients=c;S.suppliers=s;S.products=pr;S.users=u;
+  S.parts=p;S.clients=c;S.suppliers=s;S.products=pr;S.users=u;S.loadedAt=Date.now();S.fresh=false;
+  })();
+  try{await loadingP}finally{loadingP=null}
 }
 async function ensureRate(){
   let r=await q(sb.from('rates').select('*').order('day',{ascending:false}).limit(1));
@@ -322,13 +339,19 @@ const pickPart=v=>{v=String(v||'').trim();const m=v.match(/#(\d+)\s*$/);if(m)ret
 const clientOptions=sel=>S.clients.filter(c=>c.active).map(c=>`<option value="${c.id}" ${c.id==sel?'selected':''}>${esc(c.name)}${c.contact?' — '+esc(c.contact):''}</option>`).join('');
 
 /* ---------- pages ---------- */
-async function render(){const m=$('#main');m.innerHTML='<div class="empty">Загрузка…</div>';try{await R[S.page](m)}catch(e){console.error(e);m.innerHTML=`<div class="card red">Ошибка: ${esc(e.message||e)}</div>`}}
+/* render: eski sahifa yangisi tayyor bo'lguncha turadi (bo'shab qolmaydi), xiralashtiriladi */
+let renderP=null,renderAgain=false;
+async function render(fresh=true){if(fresh)S.fresh=true;
+  if(renderP){renderAgain=true;return renderP}
+  const m=$('#main');if(!m.children.length)m.innerHTML='<div class="empty">Загрузка…</div>';
+  const dim=setTimeout(()=>m.classList.add('loading'),150);
+  renderP=(async()=>{do{renderAgain=false;try{await R[S.page](m)}catch(e){console.error(e);m.innerHTML=`<div class="card red">Ошибка: ${esc(e.message||e)}</div>`}}while(renderAgain)})();
+  try{await renderP}finally{renderP=null;clearTimeout(dim);m.classList.remove('loading')}}
 const R={};
 
 R.dash=async m=>{
-  await loadAll();
   const from=ld(Date.now()-29*864e5);
-  const[sales,pays]=await Promise.all([q(sb.from('sales').select('id,kind,sale_date,total_uzs,usd_rate,client_id,created_at,sale_items(qty,price_uzs,cost_usd,part_id)').gte('sale_date',from).order('created_at',{ascending:false})),
+  const[,sales,pays]=await Promise.all([loadAll(),q(sb.from('sales').select('id,kind,sale_date,total_uzs,usd_rate,client_id,created_at,sale_items(qty,price_uzs,cost_usd,part_id)').gte('sale_date',from).order('created_at',{ascending:false})),
     q(sb.from('payments').select('amount_uzs,pay_date,client_id,created_at').gte('pay_date',from).order('created_at',{ascending:false}))]);
   const usdR=S.rate?.usd||0;
   const stockUsd=S.parts.reduce((a,p)=>a+Math.max(p.qty,0)*(Number(p.cost_usd)||0),0);
@@ -412,7 +435,7 @@ R.parts=async m=>{
   const bind=()=>{$('#pg').querySelectorAll('td.ed input').forEach(inp=>{
       inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();inp.blur()}});
       inp.addEventListener('change',async()=>{const p=partById(inp.dataset.id);const k=inp.dataset.k;let v=inp.value.trim()===''?null:num(inp.value);if(k!=='cost_usd'&&v==null)v=0;
-        await q(sb.from('parts').update({[k]:v}).eq('id',p.id));p[k]=v;if(k==='price_uzs')inp.value=som(v);toast('Сохранено');if(k==='min_qty'){await loadAll();draw()}})});
+        await q(sb.from('parts').update({[k]:v}).eq('id',p.id));p[k]=v;if(k==='price_uzs')inp.value=som(v);toast('Сохранено');if(k==='min_qty'){await loadAll(true);draw()}})});
     $('#pg').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>editPart(partById(b.dataset.edit)))};
   $('#fs').oninput=e=>{f.s=e.target.value;draw()};$('#fp').onchange=e=>{f.prod=e.target.value;draw()};$('#fg').onchange=e=>{f.grp=e.target.value;draw()};$('#fl').onchange=e=>{f.low=e.target.checked;draw()};
   $('#addP').onclick=()=>editPart(null);$('#expP').onclick=()=>exportXlsx('Запчасти',cols.filter(c=>c.v),rows);$('#impP').onclick=importParts;$('#adjP').onclick=()=>adjustStock();
@@ -472,8 +495,7 @@ function importParts(){
 }
 
 R.orders=async m=>{
-  await loadAll();
-  const orders=await q(sb.from('orders').select('*,suppliers(name),order_items(qty,cost_usd)').order('order_date',{ascending:false}).order('id',{ascending:false}).limit(300));
+  const[,orders]=await Promise.all([loadAll(),q(sb.from('orders').select('*,suppliers(name),order_items(qty,cost_usd)').order('order_date',{ascending:false}).order('id',{ascending:false}).limit(300))]);
   const st={zakaz:['Заказано','t-b'],yolda:['В пути','t-a'],keldi:['Получено','t-g'],bekor:['Отменён','t-n']};
   const cols=[{t:'№',f:o=>o.id,v:o=>o.id},{t:'Дата',f:o=>dt(o.order_date),v:o=>o.order_date},{t:'Поставщик',f:o=>esc(o.suppliers?.name||''),v:o=>o.suppliers?.name||''},
    {t:'Статус',f:o=>`<span class="tag ${st[o.status][1]}">${st[o.status][0]}</span>`,v:o=>o.status},{t:'Позиций',n:1,f:o=>o.order_items.length},{t:'Штук',n:1,f:o=>o.order_items.reduce((a,i)=>a+i.qty,0)},
@@ -546,8 +568,7 @@ async function openOrder(id){
 }
 
 R.sales=async m=>{
-  await loadAll();
-  const sales=await q(sb.from('sales').select('*,sale_items(qty,price_uzs,cost_usd,part_id)').order('sale_date',{ascending:false}).order('id',{ascending:false}).limit(500));
+  const[,sales]=await Promise.all([loadAll(),q(sb.from('sales').select('*,sale_items(qty,price_uzs,cost_usd,part_id)').order('sale_date',{ascending:false}).order('id',{ascending:false}).limit(500))]);
   let f={k:'',c:'',s:''};
   const cols=[{t:'№',f:s=>s.id,v:s=>s.id},{t:'Дата',f:s=>dt(s.sale_date),v:s=>s.sale_date},{t:'Клиент',f:s=>esc(clientById(s.client_id)?.name||''),v:s=>clientById(s.client_id)?.name||''},
    {t:'Тип',f:s=>s.kind==='garantiya'?'<span class="tag t-a">Гарантия G1</span>':'<span class="tag t-g">Платная</span>',v:s=>s.kind},
@@ -581,7 +602,7 @@ function newSale(kind,clientId){
      const over=ed.lines.filter(l=>l.qty>(partById(l.part_id)?.qty??0));
      if(over.length&&!ov._overOk){ov._overOk=true;toast(`На складе недостаточно: ${over.map(l=>partById(l.part_id)?.name).join(', ')}. Чтобы всё равно сохранить, нажмите ещё раз.`,true);return false}
      const id=await q(sb.rpc('create_sale',{p:{client_id:Number(cid),kind:k,sale_date:ov.querySelector('#s_d').value,usd_rate:num(ov.querySelector('#s_r').value)||null,kotyol:ov.querySelector('#s_ko').value,note:ov.querySelector('#s_n').value,items:ed.lines.map(l=>({part_id:l.part_id,qty:l.qty,price_uzs:k==='garantiya'?0:l.price_uzs}))}}));
-     {const cl=clientById(cid);if(!S.bot){try{S.bot=await fn('bot',{action:'info'})}catch(e){S.bot={}}}toast((k==='garantiya'?'Гарантия записана':'Продажа сохранена')+(tgOn(cl)?', клиенту отправлено сообщение в Telegram':''))}await loadAll();if(clientId)openClient(clientId);render()}});
+     {const cl=clientById(cid);if(!S.bot){try{S.bot=await fn('bot',{action:'info'})}catch(e){S.bot={}}}toast((k==='garantiya'?'Гарантия записана':'Продажа сохранена')+(tgOn(cl)?', клиенту отправлено сообщение в Telegram':''))}await loadAll(true);if(clientId)openClient(clientId);render()}});
   const seg=ov.querySelector('#s_k');const setK=v=>{k=v;seg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));ov.querySelector('header').firstChild.textContent=k==='garantiya'?'Гарантия — бесплатно (G1)':'Платная продажа';ed&&ed.draw()};
   seg.onclick=e=>{const b=e.target.closest('button');if(b)setK(b.dataset.k)};
   ov.querySelector('#s_pf').onchange=e=>{ov.querySelector('#s_pl').innerHTML=partOptions(e.target.value)};
@@ -592,7 +613,7 @@ function openSale(s){
   const ov=dialog(`${s.kind==='garantiya'?'Гарантия':'Продажа'} №${s.id}`,`<p>${esc(c?.name||'')} · ${dt(s.sale_date)} · курс ${rt(s.usd_rate)}${s.kotyol?` · Котёл: ${esc(s.kotyol)}`:''}${s.note?` · ${esc(s.note)}`:''}</p>
    ${grid([{t:'Запчасть',f:i=>esc(partById(i.part_id)?.name||'')},{t:'Кол-во',n:1,f:i=>i.qty},{t:'Цена, сум',n:1,f:i=>som(i.price_uzs)},{t:'Сумма, сум',n:1,f:i=>som(i.qty*i.price_uzs)},{t:'Себест. $',n:1,f:i=>usd(i.cost_usd)}],s.sale_items,{foot:['Итого',s.sale_items.reduce((a,i)=>a+i.qty,0),'',som(s.total_uzs),usd(s.sale_items.reduce((a,i)=>a+i.qty*(Number(i.cost_usd)||0),0))]})}`);
   if(admin()){const b=document.createElement('button');b.className='btn dan';b.textContent="Удалить (ошибочная запись)";b.style.marginRight='auto';ov.querySelector('footer').prepend(b);
-    b.onclick=()=>confirmDlg("Удаление записи","Запчасти вернутся на склад, долг клиента уменьшится, и ему в Telegram уйдёт сообщение об исправлении.",async()=>{const inCard=document.querySelectorAll('.ov').length>2;await q(sb.from('sales').delete().eq('id',s.id));ov.remove();toast("Удалено");await loadAll();if(inCard)openClient(s.client_id);render()})}
+    b.onclick=()=>confirmDlg("Удаление записи","Запчасти вернутся на склад, долг клиента уменьшится, и ему в Telegram уйдёт сообщение об исправлении.",async()=>{const inCard=document.querySelectorAll('.ov').length>2;await q(sb.from('sales').delete().eq('id',s.id));ov.remove();toast("Удалено");await loadAll(true);if(inCard)openClient(s.client_id);render()})}
 }
 
 R.clients=async m=>{
@@ -621,14 +642,14 @@ function editClient(c){
    <label class="f">Статус<select id="c_a"><option value="1">Активен</option><option value="0" ${c&&!c.active?'selected':''}>Неактивен</option></select></label></div>`,
    {onOk:async ov=>{const v=s=>ov.querySelector(s).value.trim();if(!v('#c_n'))throw new Error('Введите название');
      const row={name:v('#c_n'),type:v('#c_t'),city:v('#c_city')||null,contact:v('#c_ct')||null,phone:v('#c_ph')||null,note:v('#c_no')||null,active:v('#c_a')==='1'};
-     if(c)await q(sb.from('clients').update(row).eq('id',c.id));else await q(sb.from('clients').insert(row));toast('Сохранено');await loadAll();if(c)openClient(c.id);render()}});
+     if(c)await q(sb.from('clients').update(row).eq('id',c.id));else await q(sb.from('clients').insert(row));toast('Сохранено');await loadAll(true);if(c)openClient(c.id);render()}});
   if(c&&admin()){const b=document.createElement('button');b.className='btn dan';b.textContent="Удалить";b.style.marginRight='auto';ov.querySelector('footer').prepend(b);
     b.onclick=()=>confirmDlg("Удаление клиента","Клиента с операциями удалить нельзя — сделайте его «Неактивен».",async()=>{await q(sb.from('clients').delete().eq('id',c.id));ov.remove();document.querySelectorAll('.ov').forEach(o=>o.remove());render()})}
 }
 async function openClient(id){
   document.querySelectorAll('.ov').forEach(o=>o.remove());
   const[c]=await q(sb.from('v_clients').select('*').eq('id',id));
-  const[sales,pays,g1]=await Promise.all([q(sb.from('sales').select('*,sale_items(qty,price_uzs,cost_usd,part_id)').eq('client_id',id).order('sale_date',{ascending:false}).limit(200)),
+  const[,sales,pays,g1]=await Promise.all([S.bot?null:fn('bot',{action:'info'}).then(b=>S.bot=b).catch(()=>S.bot={}),q(sb.from('sales').select('*,sale_items(qty,price_uzs,cost_usd,part_id)').eq('client_id',id).order('sale_date',{ascending:false}).limit(200)),
     q(sb.from('payments').select('*').eq('client_id',id).order('pay_date',{ascending:false}).limit(200)),q(sb.from('v_warranty_open').select('*').eq('client_id',id).order('sale_date',{ascending:false}))]);
   if(!S.bot){try{S.bot=await fn('bot',{action:'info'})}catch(e){S.bot={}}}
   const link=S.bot?.bot_username?`https://t.me/${S.bot.bot_username}?start=${c.tg_code}`:'';
@@ -654,14 +675,14 @@ async function openClient(id){
     {ok:'Отправить',size:'sm',onOk:async d=>{await q(sb.rpc('tg_message',{p_client:c.id,p_text:d.querySelector('#tm').value}));toast('Отправлено')}});
   ov.querySelector('#cM')?.addEventListener('click',()=>sendTg('Сообщение в Telegram',''));
   ov.querySelector('#cR')?.addEventListener('click',()=>sendTg('Напоминание о долге',`Здравствуйте, ${c.name}! Напоминаем: на ${dt(today())} ваш долг составляет ${som(c.debt_uzs)} сум.${c.g1_qty?` Не возвращено старых запчастей по гарантии: ${c.g1_qty} шт.`:''} Спасибо!`));
-  ov.querySelector('#cT')?.addEventListener('click',async()=>{await q(sb.from('clients').update({tg_enabled:!c.tg_enabled}).eq('id',c.id));toast(c.tg_enabled?'Уведомления выключены':'Уведомления включены');await loadAll();openClient(c.id)});
+  ov.querySelector('#cT')?.addEventListener('click',async()=>{await q(sb.from('clients').update({tg_enabled:!c.tg_enabled}).eq('id',c.id));toast(c.tg_enabled?'Уведомления выключены':'Уведомления включены');await loadAll(true);openClient(c.id)});
   ov.querySelector('#cU')?.addEventListener('click',()=>confirmDlg('Отключить Telegram',`${c.name} будет отключён от Telegram и перестанет получать сообщения. Чтобы подключить снова, отправьте ему ссылку ещё раз.`,
-    async()=>{await q(sb.from('clients').update({tg_chat_id:null}).eq('id',c.id));toast('Отключено');await loadAll();openClient(c.id)},'Да, отключить'));
+    async()=>{await q(sb.from('clients').update({tg_chat_id:null}).eq('id',c.id));toast('Отключено');await loadAll(true);openClient(c.id)},'Да, отключить'));
   ov.querySelector('#cL')?.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(link);toast('Ссылка скопирована')}catch(e){toast('Не удалось скопировать — выделите ссылку вручную',true)}});
   ov.querySelectorAll('[data-ret]').forEach(b=>b.onclick=()=>{const mx=Number(b.dataset.max);
     dialog('Старая запчасть возвращена',`<div class="fg"><label class="f">Количество (не больше ${mx})<input id="rq" value="${mx}" inputmode="numeric"></label><label class="f">Примечание<input id="rn"></label></div>`,{size:'sm',onOk:async d=>{
-      await q(sb.rpc('return_warranty',{p_item:Number(b.dataset.ret),p_qty:num(d.querySelector('#rq').value),p_note:d.querySelector('#rn').value}));toast('Возврат записан');await loadAll();openClient(c.id)}})});
-  ov.querySelectorAll('[data-dp]').forEach(b=>b.onclick=()=>confirmDlg("Удаление оплаты","Долг снова увеличится, клиенту уйдёт сообщение об исправлении.",async()=>{await q(sb.from('payments').delete().eq('id',b.dataset.dp));toast('Оплата удалена');await loadAll();openClient(c.id)}));
+      await q(sb.rpc('return_warranty',{p_item:Number(b.dataset.ret),p_qty:num(d.querySelector('#rq').value),p_note:d.querySelector('#rn').value}));toast('Возврат записан');await loadAll(true);openClient(c.id)}})});
+  ov.querySelectorAll('[data-dp]').forEach(b=>b.onclick=()=>confirmDlg("Удаление оплаты","Долг снова увеличится, клиенту уйдёт сообщение об исправлении.",async()=>{await q(sb.from('payments').delete().eq('id',b.dataset.dp));toast('Оплата удалена');await loadAll(true);openClient(c.id)}));
 }
 function newPayment(clientId){
   const ov=dialog("Приём оплаты",`<div class="fg"><label class="f">Клиент*<select id="p_c"><option value="">— выберите —</option>${clientOptions(clientId)}</select></label>
@@ -669,7 +690,7 @@ function newPayment(clientId){
    <label class="f">Дата<input id="p_d" type="date" value="${today()}"></label><label class="f">Курс (1$)<input id="p_r" inputmode="decimal" value="${S.rate?S.rate.usd:''}"></label><label class="f">Примечание<input id="p_n"></label></div><p id="p_info" class="mut"></p>`,
    {size:'',onOk:async ov=>{const cid=ov.querySelector('#p_c').value,a=num(ov.querySelector('#p_a').value);if(!cid)throw new Error('Выберите клиента');if(a<=0)throw new Error('Введите сумму');
      await q(sb.rpc('add_payment',{p:{client_id:Number(cid),amount_uzs:a,method:ov.querySelector('#p_m').value,pay_date:ov.querySelector('#p_d').value,usd_rate:num(ov.querySelector('#p_r').value)||null,note:[ov.querySelector('#p_m').value==='доллары'&&num(ov.querySelector('#p_u').value)?`$${ov.querySelector('#p_u').value.trim()}`:'',ov.querySelector('#p_n').value.trim()].filter(Boolean).join(' · ')}}));
-     {const cl=clientById(cid);if(!S.bot){try{S.bot=await fn('bot',{action:'info'})}catch(e){S.bot={}}}toast(tgOn(cl)?'Оплата сохранена, клиенту отправлено сообщение в Telegram':'Оплата сохранена')}await loadAll();if(clientId)openClient(clientId);render()}});
+     {const cl=clientById(cid);if(!S.bot){try{S.bot=await fn('bot',{action:'info'})}catch(e){S.bot={}}}toast(tgOn(cl)?'Оплата сохранена, клиенту отправлено сообщение в Telegram':'Оплата сохранена')}await loadAll(true);if(clientId)openClient(clientId);render()}});
   const info=()=>{const c=clientById(ov.querySelector('#p_c').value);const a=num(ov.querySelector('#p_a').value);const after=c?c.debt_uzs-a:0;
     ov.querySelector('#p_info').textContent=c?`Текущий долг: ${som(c.debt_uzs)} сум → после оплаты: ${som(after)} сум${after<0?` (переплата ${som(-after)} сум останется авансом)`:''}`:''};
   /* dollarda to'lov: summa kurs bo'yicha so'mga o'giriladi, qarz so'mda kamayadi */
@@ -680,14 +701,13 @@ function newPayment(clientId){
 }
 
 R.pays=async m=>{
-  await loadAll();
-  const pays=await q(sb.from('payments').select('*').order('pay_date',{ascending:false}).order('id',{ascending:false}).limit(500));
+  const[,pays]=await Promise.all([loadAll(),q(sb.from('payments').select('*').order('pay_date',{ascending:false}).order('id',{ascending:false}).limit(500))]);
   const cols=[{t:'Дата',f:p=>dt(p.pay_date),v:p=>p.pay_date},{t:'Клиент',f:p=>esc(clientById(p.client_id)?.name||''),v:p=>clientById(p.client_id)?.name||''},{t:'Сумма, сум',n:1,f:p=>`<b>${som(p.amount_uzs)}</b>`,v:p=>Number(p.amount_uzs)},
    {t:'Курс',n:1,f:p=>rt(p.usd_rate),v:p=>Number(p.usd_rate)},{t:'Сумма $',n:1,f:p=>p.usd_rate?usd(p.amount_uzs/p.usd_rate):'',v:p=>p.usd_rate?Math.round(p.amount_uzs/p.usd_rate*100)/100:''},{t:'Способ',f:p=>esc(p.method),v:p=>p.method},{t:'Примечание',f:p=>esc(p.note||''),v:p=>p.note||''},{t:'Кто',f:p=>esc(who(p.created_by)),v:p=>who(p.created_by)},
    {t:'',f:p=>admin()?`<button class="btn sm dan" data-dp="${p.id}" aria-label="Удалить">×</button>`:''}];
   m.innerHTML=`<h1>Оплаты</h1><div class="cmd"><button class="btn pri" id="newP">+ Принять оплату</button><button class="btn" id="expY">Выгрузить в Excel</button></div>${grid(cols,pays,{foot:['Итого',''+pays.length,som(pays.reduce((a,p)=>a+Number(p.amount_uzs),0)),'','','','','',''],empty:'Оплат пока нет'})}`;
   $('#newP').onclick=()=>newPayment();$('#expY').onclick=()=>exportXlsx("Оплаты",cols.filter(c=>c.v),pays);
-  m.querySelectorAll('[data-dp]').forEach(b=>b.onclick=()=>confirmDlg("Удаление оплаты","Долг снова увеличится, клиенту уйдёт сообщение об исправлении.",async()=>{await q(sb.from('payments').delete().eq('id',b.dataset.dp));toast('Оплата удалена');await loadAll();render()}));
+  m.querySelectorAll('[data-dp]').forEach(b=>b.onclick=()=>confirmDlg("Удаление оплаты","Долг снова увеличится, клиенту уйдёт сообщение об исправлении.",async()=>{await q(sb.from('payments').delete().eq('id',b.dataset.dp));toast('Оплата удалена');await loadAll(true);render()}));
 };
 
 R.sup=async m=>{
@@ -710,12 +730,11 @@ R.sup=async m=>{
 };
 
 R.set=async m=>{
-  await loadAll();
-  const [rates,users,logs]=await Promise.all([q(sb.from('rates').select('*').order('day',{ascending:false}).limit(10)),
-    q(sb.from('profiles').select('*').order('created_at')),q(sb.rpc('tg_log_list',{p_limit:50}))]);
-  let st={};if(admin()){try{st=await fn('bot',{action:'status'})}catch(e){st={reason:e.message}}}else{try{st=await fn('bot',{action:'info'})}catch(e){}}
+  const [,rates,users,logs,st,cfg]=await Promise.all([loadAll(),q(sb.from('rates').select('*').order('day',{ascending:false}).limit(10)),
+    q(sb.from('profiles').select('*').order('created_at')),q(sb.rpc('tg_log_list',{p_limit:50})),
+    fn('bot',{action:admin()?'status':'info'}).catch(e=>({reason:e.message})),
+    admin()?q(sb.from('settings').select('key,value').in('key',['bot_token','stock_months'])):Promise.resolve([])]);
   S.bot={bot_username:st.bot_username||null,enabled:st.enabled};
-  const cfg=admin()?await q(sb.from('settings').select('key,value').in('key',['bot_token','stock_months'])):[];
   const cv=k=>cfg.find(x=>x.key===k)?.value||'';
   const months=S.parts[0]?.stock_months||Number(cv('stock_months'))||3;
   const linked=S.clients.filter(c=>c.active&&c.tg_chat_id).length,actv=S.clients.filter(c=>c.active).length,muted=S.clients.filter(c=>c.tg_chat_id&&!c.tg_enabled).length;
