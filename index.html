@@ -102,12 +102,8 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
 .lines td{vertical-align:middle}
 .lines input{width:100%}
 .total{font-size:18px;font-weight:600;text-align:right;margin-top:8px}
-/* yuklanish chizig'i va yangilanayotgan sahifa */
-#busy{position:fixed;top:0;left:0;height:3px;width:100%;z-index:70;background:linear-gradient(90deg,transparent,#9be7b8,transparent);background-size:40% 100%;background-repeat:no-repeat;opacity:0;transition:opacity .2s;pointer-events:none}
-#busy.on{opacity:1;animation:busy 1s linear infinite}
-@keyframes busy{from{background-position:-40% 0}to{background-position:140% 0}}
-main.loading{opacity:.6;transition:opacity .15s;pointer-events:none}
-@media(prefers-reduced-motion:reduce){#busy.on{animation:none;background:#9be7b8}}
+/* yangilanayotgan sahifa biroz xiralashadi */
+main.loading{opacity:.75;pointer-events:none}
 /* toast */
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:60;display:grid;gap:8px}
 .ts{background:#323130;color:#fff;padding:10px 16px;border-radius:4px;box-shadow:var(--sh);max-width:90vw}
@@ -182,7 +178,7 @@ code{background:var(--code);padding:1px 5px;border-radius:3px;font-size:12px;ove
     <main id="main"></main>
   </div>
 </div>
-<div id="busy" aria-hidden="true"></div><div id="toast"></div>
+<div id="toast"></div>
 
 <script>
 {
@@ -210,9 +206,8 @@ function errText(e){const c=e?.code,m=String(e?.message||e||'');
   if(/Failed to fetch|NetworkError|Load failed/i.test(m))return 'Нет связи с сервером. Проверьте интернет';
   return m}
 /* q: xato bir marta ko'rsatiladi (shown=true), dialog uni qayta ko'rsatmaydi */
-/* yuqoridagi ingichka chiziq: server bilan aloqa davom etayotganini ko'rsatadi */
-let busyN=0,busyT=null;const busy=d=>{busyN=Math.max(0,busyN+d);const b=document.getElementById('busy');if(!b)return;clearTimeout(busyT);
-  if(busyN>0)busyT=setTimeout(()=>b.classList.add('on'),120);else b.classList.remove('on')};
+/* server bilan aloqa paytida sichqoncha "kutish" ko'rinishida bo'ladi */
+let busyN=0;const busy=d=>{busyN=Math.max(0,busyN+d);document.documentElement.style.cursor=busyN>0?'progress':''};
 async function q(p){busy(1);let r;try{r=await p}finally{busy(-1)}const{data,error}=r;if(error){const er=new Error(errText(error));er.shown=true;toast(er.message,true);throw er}return data}
 async function fn(name,body){busy(1);try{return await fn0(name,body)}finally{busy(-1)}}
 async function fn0(name,body){const{data:{session}}=await sb.auth.getSession();
@@ -351,51 +346,31 @@ const R={};
 
 R.dash=async m=>{
   const from=ld(Date.now()-29*864e5);
-  const[,sales,pays]=await Promise.all([loadAll(),q(sb.from('sales').select('id,kind,sale_date,total_uzs,usd_rate,client_id,created_at,sale_items(qty,price_uzs,cost_usd,part_id)').gte('sale_date',from).order('created_at',{ascending:false})),
-    q(sb.from('payments').select('amount_uzs,pay_date,client_id,created_at').gte('pay_date',from).order('created_at',{ascending:false}))]);
-  const usdR=S.rate?.usd||0;
-  const stockUsd=S.parts.reduce((a,p)=>a+Math.max(p.qty,0)*(Number(p.cost_usd)||0),0);
+  const[,sales,pays]=await Promise.all([loadAll(),q(sb.from('sales').select('id,kind,total_uzs,client_id,created_at').gte('sale_date',from).order('created_at',{ascending:false}).limit(20)),
+    q(sb.from('payments').select('amount_uzs,client_id,created_at').gte('pay_date',from).order('created_at',{ascending:false}).limit(20))]);
   const stockUzs=S.parts.reduce((a,p)=>a+Math.max(p.qty,0)*(Number(p.price_uzs)||0),0);
-  const debt=S.clients.reduce((a,c)=>a+Math.max(Number(c.debt_uzs),0),0);
+  const debtors=S.clients.filter(c=>c.debt_uzs>0),debt=debtors.reduce((a,c)=>a+Number(c.debt_uzs),0);
   const g1=S.clients.reduce((a,c)=>a+c.g1_qty,0);
   const low=S.parts.filter(p=>p.active&&p.to_order>0);
-  const months=S.parts[0]?.stock_months||3,period=S.parts[0]?.period_days||30;
+  const months=S.parts[0]?.stock_months||3;
   const bySup=groupBySupplier(low);
-  const sold=sales.filter(s=>s.kind==='pullik').reduce((a,s)=>a+Number(s.total_uzs),0);
-  let profit=0,wCost=0;sales.forEach(s=>s.sale_items.forEach(i=>{const c=(Number(i.cost_usd)||0)*i.qty*(Number(s.usd_rate)||usdR);if(s.kind==='pullik')profit+=i.price_uzs*i.qty-c;else wCost+=c}));
-  const paid=pays.reduce((a,p)=>a+Number(p.amount_uzs),0);
-  const days=[...Array(30)].map((_,i)=>ld(Date.now()-(29-i)*864e5));
-  const byDay=days.map(d=>({d,p:sales.filter(s=>s.sale_date===d&&s.kind==='pullik').reduce((a,s)=>a+Number(s.total_uzs),0),
-     g:sales.filter(s=>s.sale_date===d&&s.kind==='garantiya').reduce((a,s)=>a+s.sale_items.reduce((x,i)=>x+i.qty*(partById(i.part_id)?.price_uzs||0),0),0)}));
-  const mx=Math.max(1,...byDay.map(x=>x.p+x.g));
-  const top=[...S.clients].filter(c=>c.debt_uzs>0).sort((a,b)=>b.debt_uzs-a.debt_uzs).slice(0,8);
-  const feed=[...sales.map(s=>({t:s.created_at,txt:`${s.kind==='garantiya'?'🛠 Гарантия':'🧾 Продажа'} — ${clientById(s.client_id)?.name||''}`,v:s.kind==='garantiya'?'0':som(s.total_uzs)})),
-    ...pays.map(p=>({t:p.created_at,txt:`✅ Оплата — ${clientById(p.client_id)?.name||''}`,v:'+'+som(p.amount_uzs)}))].sort((a,b)=>b.t.localeCompare(a.t)).slice(0,8);
+  const top=[...debtors].sort((a,b)=>b.debt_uzs-a.debt_uzs).slice(0,8);
+  const feed=[...sales.map(s=>({t:s.created_at,txt:`${s.kind==='garantiya'?'Гарантия':'Продажа'} — ${clientById(s.client_id)?.name||''}`,v:s.kind==='garantiya'?'0':som(s.total_uzs)})),
+    ...pays.map(p=>({t:p.created_at,txt:`Оплата — ${clientById(p.client_id)?.name||''}`,v:'+'+som(p.amount_uzs)}))].sort((a,b)=>b.t.localeCompare(a.t)).slice(0,8);
   m.innerHTML=`<h1>Главная</h1>
   <div class="kpis">
-   <div class="card kpi"><div class="l">Запчасти на складе (по цене продажи)</div><div class="v">${som(stockUzs)}</div><div class="s">себестоимость: ${usd(stockUsd)} · ${S.parts.reduce((a,p)=>a+Math.max(p.qty,0),0)} шт.</div></div>
-   <div class="card kpi red"><div class="l">Долг клиентов</div><div class="v">${som(debt)}</div><div class="s">${(n=>n+' '+plural(n,'клиент','клиента','клиентов'))(S.clients.filter(c=>c.debt_uzs>0).length)}</div></div>
-   <div class="card kpi amb"><div class="l">Не возвращено по гарантии (G1)</div><div class="v">${g1} шт.</div><div class="s">старые запчасти у сервисов</div></div>
-   <div class="card kpi ${low.length?'red':'grn'}"><div class="l">Нужно заказать</div><div class="v">${low.length}</div><div class="s">меньше запаса на ${months} мес.</div></div>
-  </div>
-  <div class="kpis">
-   <div class="card kpi"><div class="l">Продано за 30 дней</div><div class="v">${som(sold)}</div><div class="s">сум, платные</div></div>
-   <div class="card kpi grn"><div class="l">Прибыль за 30 дней (примерно)</div><div class="v">${som(profit)}</div><div class="s">продажи − себестоимость × курс дня продажи</div></div>
-   <div class="card kpi amb"><div class="l">Расход на гарантию за 30 дней</div><div class="v">${som(wCost)}</div><div class="s">по себестоимости</div></div>
-   <div class="card kpi"><div class="l">Оплачено за 30 дней</div><div class="v">${som(paid)}</div><div class="s">сум</div></div>
+   <div class="card kpi"><div class="l">Склад (по цене продажи), сум</div><div class="v">${som(stockUzs)}</div><div class="s">${S.parts.reduce((a,p)=>a+Math.max(p.qty,0),0)} шт.</div></div>
+   <div class="card kpi red"><div class="l">Долг клиентов, сум</div><div class="v">${som(debt)}</div><div class="s">${debtors.length} ${plural(debtors.length,'клиент','клиента','клиентов')}</div></div>
+   <div class="card kpi amb"><div class="l">Гарантия: старые не возвращены</div><div class="v">${g1} шт.</div></div>
+   <div class="card kpi ${low.length?'red':'grn'}"><div class="l">Нужно заказать</div><div class="v">${low.length}</div><div class="s">запас на ${months} мес.</div></div>
   </div>
   <div class="cols">
-   <div class="card"><h2>Последние 30 дней: продажи и гарантия</h2><div class="bars">${byDay.map(x=>`<div title="${dt(x.d)}: продажи ${som(x.p)}, гарантия ${som(x.g)}"><span style="height:${x.p/mx*100}%"></span><span class="g" style="height:${x.g/mx*100}%"></span></div>`).join('')}</div>
-     <div class="legend"><span><i style="background:var(--bar)"></i>Платные продажи</span><span><i style="background:var(--bar2)"></i>Гарантия (по цене)</span><span class="sp"></span><span>${dt(days[0])} — ${dt(days[29])}</span></div></div>
-   <div class="card"><h2>Крупнейшие должники</h2><div class="lst">${top.length?top.map(c=>`<div><a href="#clients" data-c="${c.id}">${esc(c.name)}</a><b class="red">${som(c.debt_uzs)}</b></div>`).join(''):'<div class="mut">Должников нет</div>'}</div></div>
-  </div>
-  <div class="cols">
-   <div class="card"><h2>Нужно заказать (запас на ${months} мес.)</h2>
-     <p class="mut" style="margin-top:-6px;font-size:12px">Рассчитано по расходу каждой запчасти за последние ${period} дн. (продажи + гарантия): расход за срок доставки поставщика + ${months} мес. запаса − остаток − в пути.</p>
+   <div class="card"><h2>Нужно заказать</h2>
      ${bySup.length?bySup.map(g=>`<div style="margin-bottom:10px"><div class="row" style="justify-content:space-between"><b>${esc(g.name)}</b><button class="btn sm pri" data-ord="${g.id??''}">Подготовить заказ (${g.items.length})</button></div>
-       <div class="lst">${g.items.slice(0,6).map(p=>`<div><span>${esc(p.name)} <span class="mut">· ${esc(p.product||'')}</span></span><span><b class="red">+${p.to_order}</b> <span class="mut">остаток ${p.qty}${p.on_way?` · в пути ${p.on_way}`:''} · в месяц ${p.avg_month}</span></span></div>`).join('')}</div>
-       ${g.items.length>6?`<p class="mut" style="margin:4px 0 0">и ещё ${g.items.length-6}</p>`:''}</div>`).join(''):'<p class="mut">Всего достаточно: запаса хватит на '+months+' мес.</p>'}</div>
-   <div class="card"><h2>Последние операции</h2><div class="lst">${feed.length?feed.map(f=>`<div><span>${esc(f.txt)}</span><span>${f.v}</span></div>`).join(''):'<div class="mut">Операций пока нет</div>'}</div></div>
+       <div class="lst">${g.items.slice(0,6).map(p=>`<div><span>${esc(p.name)}</span><span><b class="red">+${p.to_order}</b> <span class="mut">остаток ${p.qty}</span></span></div>`).join('')}</div>
+       ${g.items.length>6?`<p class="mut" style="margin:4px 0 0">и ещё ${g.items.length-6}</p>`:''}</div>`).join(''):'<p class="mut">Всего достаточно.</p>'}</div>
+   <div class="card"><h2>Должники</h2><div class="lst">${top.length?top.map(c=>`<div><a href="#clients" data-c="${c.id}">${esc(c.name)}</a><b class="red">${som(c.debt_uzs)}</b></div>`).join(''):'<div class="mut">Должников нет</div>'}</div>
+     <h2 style="margin-top:16px">Последние операции</h2><div class="lst">${feed.length?feed.map(f=>`<div><span>${esc(f.txt)}</span><span>${f.v}</span></div>`).join(''):'<div class="mut">Операций пока нет</div>'}</div></div>
   </div>`;
   m.querySelectorAll('[data-c]').forEach(a=>a.onclick=e=>{e.preventDefault();openClient(a.dataset.c)});
   m.querySelectorAll('[data-ord]').forEach(b=>b.onclick=()=>{const g=bySup.find(x=>String(x.id??'')===b.dataset.ord);newOrder(g.id,g.items)});
@@ -407,30 +382,32 @@ function groupBySupplier(list){const m=new Map();list.forEach(p=>{const k=p.supp
 R.parts=async m=>{
   await loadAll();
   let f={s:'',prod:S.partsProd||'',grp:'',low:false};S.partsProd='';
-  const cols=[
+  /* all: Excel'ga yuklanadigan barcha ustunlar; h:1 bo'lganlari ekranda ko'rinmaydi */
+  const all=[
    {t:'Код',f:p=>`<span class="cut" title="${esc(p.mfg_code||'')}">${esc(p.code||'')}</span>`,v:p=>p.code||''},
    {t:'Наименование',f:p=>`<b title="${esc(p.name_en||'')}">${esc(p.name)}</b>`,v:p=>p.name},
    {t:'Модель',f:p=>esc(p.product||''),v:p=>p.product||''},
-   {t:'Группа',f:p=>esc(p.grp||''),v:p=>p.grp||''},
-   {t:'Остаток',n:1,f:p=>`<b class="${p.qty<=0?'red':p.to_order>0?'':'grn'}">${p.qty}</b>`,v:p=>p.qty},
+   {t:'Группа',h:1,f:p=>esc(p.grp||''),v:p=>p.grp||''},
+   {t:'Остаток',n:1,f:p=>`<b class="${p.qty<=0?'red':''}">${p.qty}</b>`,v:p=>p.qty},
    {t:'В пути',n:1,f:p=>p.on_way||'',v:p=>p.on_way},
-   {t:'Расход/мес',n:1,f:p=>Number(p.avg_month)?p.avg_month:'<span class="mut">—</span>',v:p=>Number(p.avg_month)},
-   {t:'Хватит на',n:1,f:p=>p.days_left==null?'<span class="mut">—</span>':`<span class="${p.days_left<30?'red':''}">${p.days_left} дн.</span>`,v:p=>p.days_left??99999},
-   {t:'Заказать',n:1,f:p=>p.to_order>0?`<span class="tag t-r">+${p.to_order}</span>`:'',v:p=>p.to_order},
-   {t:'Мин. запас',n:1,ed:1,f:p=>`<input data-id="${p.id}" data-k="min_qty" value="${p.min_qty}" inputmode="numeric" aria-label="Минимальный запас">`,v:p=>p.min_qty},
+   {t:'Расход/мес',h:1,n:1,f:p=>Number(p.avg_month)?p.avg_month:'<span class="mut">—</span>',v:p=>Number(p.avg_month)},
+   {t:'Хватит на, дн.',h:1,n:1,f:p=>p.days_left==null?'<span class="mut">—</span>':`<span class="${p.days_left<30?'red':''}">${p.days_left} дн.</span>`,v:p=>p.days_left??99999},
+   {t:'Заказать',n:1,f:p=>p.to_order>0?`<span class="tag t-r" title="Расход: ${p.avg_month} шт. в месяц${p.days_left!=null?`, хватит на ${p.days_left} дн.`:''}">+${p.to_order}</span>`:'',v:p=>p.to_order},
+   {t:'Мин. запас',h:1,n:1,ed:1,f:p=>`<input data-id="${p.id}" data-k="min_qty" value="${p.min_qty}" inputmode="numeric" aria-label="Минимальный запас">`,v:p=>p.min_qty},
    {t:'Себест. $',n:1,ed:1,f:p=>`<input data-id="${p.id}" data-k="cost_usd" value="${p.cost_usd??''}" inputmode="decimal" aria-label="Себестоимость">`,v:p=>Number(p.cost_usd)||0},
    {t:'Цена, сум',n:1,ed:1,f:p=>`<input data-id="${p.id}" data-k="price_uzs" value="${som(p.price_uzs)}" inputmode="numeric" aria-label="Цена">`,v:p=>Number(p.price_uzs)},
-   {t:"Стоимость склада",n:1,f:p=>som(Math.max(p.qty,0)*p.price_uzs),v:p=>Math.max(p.qty,0)*p.price_uzs},
-   {t:'',f:p=>`<button class="btn sm" data-edit="${p.id}">✎</button>`}];
+   {t:"Стоимость склада",h:1,n:1,f:p=>som(Math.max(p.qty,0)*p.price_uzs),v:p=>Math.max(p.qty,0)*p.price_uzs},
+   {t:'',f:p=>`<button class="btn sm" data-edit="${p.id}" title="Изменить">✎</button>`}];
+  const cols=all.filter(c=>!c.h);
   const groups=[...new Set(S.parts.map(p=>p.grp).filter(Boolean))].sort();
   m.innerHTML=`<h1>Запчасти</h1>
   <div class="cmd"><button class="btn pri" id="addP">+ Новая запчасть</button><button class="btn" id="impP">Импорт из Excel</button><button class="btn" id="expP">Выгрузить в Excel</button><button class="btn" id="adjP">Инвентаризация</button><span class="sp"></span>
    <input type="search" id="fs" placeholder="Поиск: название или код"><select id="fp"><option value="">Все модели</option>${S.products.map(p=>`<option value="${p.id}" ${p.id==f.prod?'selected':''}>${esc(p.name)}</option>`).join('')}</select>
    <select id="fg"><option value="">Все группы</option>${groups.map(g=>`<option>${esc(g)}</option>`).join('')}</select><label class="row"><input type="checkbox" id="fl" style="min-height:0"> Нужно заказать</label></div>
-  <div id="pg"></div><p class="mut" style="font-size:12px">Мин. запас, себестоимость и цену меняйте прямо в ячейках, как в Excel (Enter — сохранить). «Заказать» = расход за срок доставки поставщика + ${S.parts[0]?.stock_months||3} мес. запаса − остаток − в пути; если расхода нет, берётся «Мин. запас». Срок доставки задаётся у поставщика.</p>`;
+  <div id="pg"></div><p class="mut" style="font-size:12px">Себестоимость и цену можно менять прямо в ячейке (Enter — сохранить). Остальное — кнопка ✎.</p>`;
   let rows=[];const st={i:null,d:1};
   const draw=()=>{const s=f.s.toLowerCase();rows=applySort(S.parts.filter(p=>(!s||(p.name+' '+(p.code||'')+' '+(p.mfg_code||'')+' '+(p.name_en||'')).toLowerCase().includes(s))&&(!f.prod||p.product_id==f.prod)&&(!f.grp||p.grp===f.grp)&&(!f.low||p.to_order>0)),cols,st);
-    $('#pg').innerHTML=grid(cols,rows,{foot:['','Итого: '+rows.length,'','',rows.reduce((a,p)=>a+p.qty,0),rows.reduce((a,p)=>a+p.on_way,0),'','',rows.reduce((a,p)=>a+p.to_order,0)||'','','','',som(rows.reduce((a,p)=>a+Math.max(p.qty,0)*p.price_uzs,0)),'']});bind()};
+    $('#pg').innerHTML=grid(cols,rows,{foot:['','Итого: '+rows.length,'',rows.reduce((a,p)=>a+p.qty,0),rows.reduce((a,p)=>a+p.on_way,0)||'',rows.reduce((a,p)=>a+p.to_order,0)||'','','','']});bind()};
   attachSort($('#pg'),cols,st,draw);
   const bind=()=>{$('#pg').querySelectorAll('td.ed input').forEach(inp=>{
       inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();inp.blur()}});
@@ -438,7 +415,7 @@ R.parts=async m=>{
         await q(sb.from('parts').update({[k]:v}).eq('id',p.id));p[k]=v;if(k==='price_uzs')inp.value=som(v);toast('Сохранено');if(k==='min_qty'){await loadAll(true);draw()}})});
     $('#pg').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>editPart(partById(b.dataset.edit)))};
   $('#fs').oninput=e=>{f.s=e.target.value;draw()};$('#fp').onchange=e=>{f.prod=e.target.value;draw()};$('#fg').onchange=e=>{f.grp=e.target.value;draw()};$('#fl').onchange=e=>{f.low=e.target.checked;draw()};
-  $('#addP').onclick=()=>editPart(null);$('#expP').onclick=()=>exportXlsx('Запчасти',cols.filter(c=>c.v),rows);$('#impP').onclick=importParts;$('#adjP').onclick=()=>adjustStock();
+  $('#addP').onclick=()=>editPart(null);$('#expP').onclick=()=>exportXlsx('Запчасти',all.filter(c=>c.v),rows);$('#impP').onclick=importParts;$('#adjP').onclick=()=>adjustStock();
   draw();
 };
 function editPart(p){
@@ -498,10 +475,10 @@ R.orders=async m=>{
   const[,orders]=await Promise.all([loadAll(),q(sb.from('orders').select('*,suppliers(name),order_items(qty,cost_usd)').order('order_date',{ascending:false}).order('id',{ascending:false}).limit(300))]);
   const st={zakaz:['Заказано','t-b'],yolda:['В пути','t-a'],keldi:['Получено','t-g'],bekor:['Отменён','t-n']};
   const cols=[{t:'№',f:o=>o.id,v:o=>o.id},{t:'Дата',f:o=>dt(o.order_date),v:o=>o.order_date},{t:'Поставщик',f:o=>esc(o.suppliers?.name||''),v:o=>o.suppliers?.name||''},
-   {t:'Статус',f:o=>`<span class="tag ${st[o.status][1]}">${st[o.status][0]}</span>`,v:o=>o.status},{t:'Позиций',n:1,f:o=>o.order_items.length},{t:'Штук',n:1,f:o=>o.order_items.reduce((a,i)=>a+i.qty,0)},
-   {t:'Summa $',n:1,f:o=>usd(o.order_items.reduce((a,i)=>a+i.qty*(Number(i.cost_usd)||0),0)),v:o=>o.order_items.reduce((a,i)=>a+i.qty*(Number(i.cost_usd)||0),0)},
-   {t:'Получено',f:o=>dt(o.arrive_date)},{t:'Примечание',f:o=>esc(o.note||'')},{t:'Кто',f:o=>esc(who(o.created_by))}];
-  m.innerHTML=`<h1>Заказы / Приход</h1><div class="cmd"><button class="btn pri" id="newO">+ Новый заказ</button><span class="mut">Когда заказ отмечен «Получено», запчасти добавляются на склад.</span></div>${grid(cols,orders,{rowAttr:o=>`class="click" data-o="${o.id}"`,empty:'Заказов пока нет'})}`;
+   {t:'Статус',f:o=>`<span class="tag ${st[o.status][1]}">${st[o.status][0]}</span>`,v:o=>o.status},{t:'Штук',n:1,f:o=>o.order_items.reduce((a,i)=>a+i.qty,0)},
+   {t:'Сумма $',n:1,f:o=>usd(o.order_items.reduce((a,i)=>a+i.qty*(Number(i.cost_usd)||0),0)),v:o=>o.order_items.reduce((a,i)=>a+i.qty*(Number(i.cost_usd)||0),0)},
+   {t:'Получено',f:o=>dt(o.arrive_date)},{t:'Примечание',f:o=>esc(o.note||'')}];
+  m.innerHTML=`<h1>Заказы / Приход</h1><div class="cmd"><button class="btn pri" id="newO">+ Новый заказ</button><span class="mut">Откройте заказ и нажмите «Получено» — запчасти попадут на склад.</span></div>${grid(cols,orders,{rowAttr:o=>`class="click" data-o="${o.id}"`,empty:'Заказов пока нет'})}`;
   m.querySelectorAll('[data-o]').forEach(tr=>tr.onclick=()=>openOrder(Number(tr.dataset.o)));$('#newO').onclick=()=>newOrder();
 };
 function linesEditor(ov,{withPrice,withCost,kind,productFilter}){
@@ -525,11 +502,11 @@ function linesEditor(ov,{withPrice,withCost,kind,productFilter}){
 /* preset: dashborddagi "Zakaz tayyorlash" — tavsiya qilingan son bilan to'ldiriladi */
 function newOrder(supId,preset){
   const ov=dialog('Новый заказ поставщику',`${preset?`<p class="mut" style="margin-top:0">Подставлены рекомендуемые количества для запаса на ${S.parts[0]?.stock_months||3} мес. При необходимости измените.</p>`:''}<div class="fg"><label class="f">Поставщик*<select id="o_s">${S.suppliers.map(s=>`<option value="${s.id}" ${s.id==supId?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
-   <label class="f">Дата<input id="o_d" type="date" value="${today()}"></label><label class="f">Статус<select id="o_st"><option value="zakaz">Заказано</option><option value="yolda">В пути</option></select></label><label class="f">Примечание<input id="o_n"></label></div>
+   <label class="f">Дата<input id="o_d" type="date" value="${today()}"></label><label class="f">Примечание<input id="o_n"></label></div>
    <label class="f">Добавить запчасть (начните вводить и выберите)<input id="addLine" list="o_pl" placeholder="Например: Плата"></label><datalist id="o_pl"></datalist>
    <table class="grid lines" style="margin-top:8px"><thead><tr><th>#</th><th>Запчасть</th><th>Кол-во</th><th>Себест. $</th><th class="n">Сумма</th><th></th></tr></thead><tbody id="lines"></tbody></table><div class="total" id="tot"></div>`,
    {onOk:async ov=>{if(!ed.lines.length)throw new Error('Добавьте запчасть');if(ed.lines.some(l=>!(l.qty>=1)))throw new Error('Количество должно быть не меньше 1');
-     const o=await q(sb.from('orders').insert({supplier_id:Number(ov.querySelector('#o_s').value),order_date:ov.querySelector('#o_d').value,status:ov.querySelector('#o_st').value,note:ov.querySelector('#o_n').value||null}).select().single());
+     const o=await q(sb.from('orders').insert({supplier_id:Number(ov.querySelector('#o_s').value),order_date:ov.querySelector('#o_d').value,status:'zakaz',note:ov.querySelector('#o_n').value||null}).select().single());
      await q(sb.from('order_items').insert(ed.lines.map(l=>({order_id:o.id,part_id:l.part_id,qty:l.qty,cost_usd:l.cost_usd}))));toast('Заказ сохранён');render()}});
   const setList=()=>{const sid=ov.querySelector('#o_s').value;const prods=S.products.filter(p=>p.supplier_id==sid).map(p=>p.id);
     ov.querySelector('#o_pl').innerHTML=S.parts.filter(p=>p.active&&(prods.includes(p.product_id)||!p.product_id)).map(p=>`<option value="${esc(p.name)} · ${esc(p.product||'')} · остаток ${p.qty} #${p.id}"></option>`).join('')};
@@ -570,28 +547,28 @@ async function openOrder(id){
 R.sales=async m=>{
   const[,sales]=await Promise.all([loadAll(),q(sb.from('sales').select('*,sale_items(qty,price_uzs,cost_usd,part_id)').order('sale_date',{ascending:false}).order('id',{ascending:false}).limit(500))]);
   let f={k:'',c:'',s:''};
-  const cols=[{t:'№',f:s=>s.id,v:s=>s.id},{t:'Дата',f:s=>dt(s.sale_date),v:s=>s.sale_date},{t:'Клиент',f:s=>esc(clientById(s.client_id)?.name||''),v:s=>clientById(s.client_id)?.name||''},
+  const all=[{t:'№',h:1,f:s=>s.id,v:s=>s.id},{t:'Дата',f:s=>dt(s.sale_date),v:s=>s.sale_date},{t:'Клиент',f:s=>esc(clientById(s.client_id)?.name||''),v:s=>clientById(s.client_id)?.name||''},
    {t:'Тип',f:s=>s.kind==='garantiya'?'<span class="tag t-a">Гарантия G1</span>':'<span class="tag t-g">Платная</span>',v:s=>s.kind},
    {t:'Запчасти',f:s=>esc(s.sale_items.map(i=>`${partById(i.part_id)?.name||''} ×${i.qty}`).join(', ')),v:s=>s.sale_items.map(i=>`${partById(i.part_id)?.name||''} x${i.qty}`).join(', ')},
-   {t:'Сумма, сум',n:1,f:s=>som(s.total_uzs),v:s=>Number(s.total_uzs)},{t:'Курс',n:1,f:s=>rt(s.usd_rate),v:s=>Number(s.usd_rate)},
-   {t:'Сумма $',n:1,f:s=>s.usd_rate?usd(s.total_uzs/s.usd_rate):'',v:s=>s.usd_rate?Math.round(s.total_uzs/s.usd_rate*100)/100:''},{t:'Котёл / примечание',f:s=>esc([s.kotyol,s.note].filter(Boolean).join(' · ')),v:s=>[s.kotyol,s.note].filter(Boolean).join(' · ')},{t:'Кто',f:s=>esc(who(s.created_by)),v:s=>who(s.created_by)}];
+   {t:'Сумма, сум',n:1,f:s=>som(s.total_uzs),v:s=>Number(s.total_uzs)},{t:'Курс',h:1,n:1,f:s=>rt(s.usd_rate),v:s=>Number(s.usd_rate)},
+   {t:'Сумма $',h:1,n:1,f:s=>s.usd_rate?usd(s.total_uzs/s.usd_rate):'',v:s=>s.usd_rate?Math.round(s.total_uzs/s.usd_rate*100)/100:''},{t:'Примечание',f:s=>esc([s.kotyol,s.note].filter(Boolean).join(' · ')),v:s=>[s.kotyol,s.note].filter(Boolean).join(' · ')},{t:'Кто',h:1,f:s=>esc(who(s.created_by)),v:s=>who(s.created_by)}];
+  const cols=all.filter(c=>!c.h);
   m.innerHTML=`<h1>Продажи и гарантия</h1><div class="cmd"><button class="btn pri" id="newS">+ Продажа (платная)</button><button class="btn" id="newG">+ Гарантия (бесплатно)</button><button class="btn" id="expS">Выгрузить в Excel</button><span class="sp"></span>
    <input type="search" id="fs" placeholder="Поиск"><select id="fk"><option value="">Все</option><option value="pullik">Платные</option><option value="garantiya">Гарантия</option></select><select id="fc"><option value="">Все клиенты</option>${clientOptions()}</select></div><div id="sg"></div>`;
   let rows=[];const st={i:null,d:1};
-  const draw=()=>{const s=f.s.toLowerCase();rows=applySort(sales.filter(x=>(!f.k||x.kind===f.k)&&(!f.c||x.client_id==f.c)&&(!s||cols.map(c=>c.v?String(c.v(x)):'').join(' ').toLowerCase().includes(s))),cols,st);
-    $('#sg').innerHTML=grid(cols,rows,{rowAttr:x=>`class="click" data-s="${x.id}"`,foot:['','Итого: '+rows.length,'','','',som(rows.reduce((a,x)=>a+Number(x.total_uzs),0)),'','','',''],empty:'Продаж пока нет'});
+  const draw=()=>{const s=f.s.toLowerCase();rows=applySort(sales.filter(x=>(!f.k||x.kind===f.k)&&(!f.c||x.client_id==f.c)&&(!s||all.map(c=>c.v?String(c.v(x)):'').join(' ').toLowerCase().includes(s))),cols,st);
+    $('#sg').innerHTML=grid(cols,rows,{rowAttr:x=>`class="click" data-s="${x.id}"`,foot:['Итого: '+rows.length,'','','',som(rows.reduce((a,x)=>a+Number(x.total_uzs),0)),''],empty:'Продаж пока нет'});
     $('#sg').querySelectorAll('[data-s]').forEach(tr=>tr.onclick=()=>openSale(sales.find(x=>x.id==tr.dataset.s)))};
   attachSort($('#sg'),cols,st,draw);
   $('#fs').oninput=e=>{f.s=e.target.value;draw()};$('#fk').onchange=e=>{f.k=e.target.value;draw()};$('#fc').onchange=e=>{f.c=e.target.value;draw()};
-  $('#newS').onclick=()=>newSale('pullik');$('#newG').onclick=()=>newSale('garantiya');$('#expS').onclick=()=>exportXlsx('Продажи',cols,rows);draw();
+  $('#newS').onclick=()=>newSale('pullik');$('#newG').onclick=()=>newSale('garantiya');$('#expS').onclick=()=>exportXlsx('Продажи',all,rows);draw();
 };
 function newSale(kind,clientId){
   let k=kind;
   const ov=dialog('Новый расход',`<div class="row" style="margin-bottom:10px"><div class="seg" id="s_k"><button data-k="pullik">Платная продажа</button><button data-k="garantiya">Гарантия G1 (бесплатно)</button></div></div>
    <div class="fg"><label class="f">Клиент*<select id="s_c"><option value="">— выберите —</option>${clientOptions(clientId)}</select></label><label class="f">Дата<input id="s_d" type="date" value="${today()}"></label>
-   <label class="f">Курс (1$)<input id="s_r" inputmode="decimal" value="${S.rate?S.rate.usd:''}"></label><label class="f" id="s_kw">Котёл (модель / серийный №)<input id="s_ko"></label><label class="f">Примечание<input id="s_n"></label></div>
-   <div class="row"><label class="f" style="flex:1 1 200px">Фильтр по модели<select id="s_pf"><option value="">Все</option>${S.products.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
-   <label class="f" style="flex:3 1 260px">Добавить запчасть (начните вводить и выберите)<input id="addLine" list="s_pl" placeholder="Например: Датчик"></label></div><datalist id="s_pl">${partOptions()}</datalist>
+   <label class="f" id="s_kw">Котёл (модель / серийный №)<input id="s_ko"></label><label class="f">Примечание<input id="s_n"></label></div>
+   <label class="f">Добавить запчасть (начните вводить и выберите)<input id="addLine" list="s_pl" placeholder="Например: Датчик"></label><datalist id="s_pl">${partOptions()}</datalist>
    <table class="grid lines" style="margin-top:8px"><thead><tr><th>#</th><th>Запчасть</th><th>Кол-во</th><th>Цена, сум</th><th class="n">Сумма</th><th></th></tr></thead><tbody id="lines"></tbody></table><div class="total" id="tot"></div>
    <p class="mut" style="font-size:12px">Если клиент подключён к Telegram, после сохранения ему сразу уходит список товара и общий долг.</p>`,
    {onOk:async ov=>{const cid=ov.querySelector('#s_c').value;if(!cid)throw new Error('Выберите клиента');if(!ed.lines.length)throw new Error('Добавьте запчасть');
@@ -601,11 +578,10 @@ function newSale(kind,clientId){
      if(zero.length&&!ov._zeroOk){ov._zeroOk=true;toast(`Цена не указана: ${zero.map(l=>partById(l.part_id)?.name).join(', ')}. Чтобы продать за 0, нажмите ещё раз.`,true);return false}
      const over=ed.lines.filter(l=>l.qty>(partById(l.part_id)?.qty??0));
      if(over.length&&!ov._overOk){ov._overOk=true;toast(`На складе недостаточно: ${over.map(l=>partById(l.part_id)?.name).join(', ')}. Чтобы всё равно сохранить, нажмите ещё раз.`,true);return false}
-     const id=await q(sb.rpc('create_sale',{p:{client_id:Number(cid),kind:k,sale_date:ov.querySelector('#s_d').value,usd_rate:num(ov.querySelector('#s_r').value)||null,kotyol:ov.querySelector('#s_ko').value,note:ov.querySelector('#s_n').value,items:ed.lines.map(l=>({part_id:l.part_id,qty:l.qty,price_uzs:k==='garantiya'?0:l.price_uzs}))}}));
+     const id=await q(sb.rpc('create_sale',{p:{client_id:Number(cid),kind:k,sale_date:ov.querySelector('#s_d').value,usd_rate:null,kotyol:ov.querySelector('#s_ko').value,note:ov.querySelector('#s_n').value,items:ed.lines.map(l=>({part_id:l.part_id,qty:l.qty,price_uzs:k==='garantiya'?0:l.price_uzs}))}}));
      {const cl=clientById(cid);if(!S.bot){try{S.bot=await fn('bot',{action:'info'})}catch(e){S.bot={}}}toast((k==='garantiya'?'Гарантия записана':'Продажа сохранена')+(tgOn(cl)?', клиенту отправлено сообщение в Telegram':''))}await loadAll(true);if(clientId)openClient(clientId);render()}});
-  const seg=ov.querySelector('#s_k');const setK=v=>{k=v;seg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));ov.querySelector('header').firstChild.textContent=k==='garantiya'?'Гарантия — бесплатно (G1)':'Платная продажа';ed&&ed.draw()};
+  const seg=ov.querySelector('#s_k');const setK=v=>{k=v;seg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));ov.querySelector('header').firstChild.textContent=k==='garantiya'?'Гарантия — бесплатно (G1)':'Платная продажа';ov.querySelector('#s_kw').classList.toggle('hidden',k!=='garantiya');ed&&ed.draw()};
   seg.onclick=e=>{const b=e.target.closest('button');if(b)setK(b.dataset.k)};
-  ov.querySelector('#s_pf').onchange=e=>{ov.querySelector('#s_pl').innerHTML=partOptions(e.target.value)};
   const ed=linesEditor(ov,{withPrice:true,kind:()=>k});setK(k);
 }
 function openSale(s){
@@ -619,20 +595,21 @@ function openSale(s){
 R.clients=async m=>{
   await loadAll();
   let f={s:'',t:'',d:false};
-  const cols=[{t:'Клиент',f:c=>`<b>${esc(c.name)}</b>`,v:c=>c.name},{t:'Тип',f:c=>c.type==='master'?'<span class="tag t-b">Мастер</span>':'<span class="tag t-n">Корпорация</span>',v:c=>c.type},
+  const all=[{t:'Клиент',f:c=>`<b>${esc(c.name)}</b>`,v:c=>c.name},{t:'Тип',h:1,f:c=>c.type==='master'?'<span class="tag t-b">Мастер</span>':'<span class="tag t-n">Корпорация</span>',v:c=>c.type},
    {t:'Ответственный',f:c=>esc(c.contact||''),v:c=>c.contact||''},{t:'Телефон',f:c=>esc(c.phone||''),v:c=>c.phone||''},
    {t:'Долг, сум',n:1,f:c=>c.debt_uzs<0?`<b class="grn" title="Аванс (переплата)">аванс ${som(-c.debt_uzs)}</b>`:`<b class="${c.debt_uzs>0?'red':''}">${som(c.debt_uzs)}</b>`,v:c=>Number(c.debt_uzs)},
-   {t:'Долг $',n:1,f:c=>usd(c.debt_usd),v:c=>Math.round(c.debt_usd*100)/100},{t:'G1 открыто',n:1,f:c=>c.g1_qty?`<span class="tag t-a">${c.g1_qty} шт.</span>`:'',v:c=>c.g1_qty},
-   {t:'Telegram',f:c=>c.tg_chat_id?(c.tg_enabled?'<span class="tag t-g">подключён</span>':'<span class="tag t-a">уведомления выкл.</span>'):'<span class="tag t-n">нет</span>',v:c=>c.tg_chat_id?(c.tg_enabled?'подключён':'уведомления выкл.'):'нет'},{t:'Последняя операция',f:c=>dt(c.last_op),v:c=>c.last_op||''}];
-  m.innerHTML=`<h1>Клиенты (мастера и корпорации)</h1><div class="cmd"><button class="btn pri" id="addC">+ Новый клиент</button><button class="btn" id="expC">Выгрузить в Excel</button><span class="sp"></span>
+   {t:'Долг $',h:1,n:1,f:c=>usd(c.debt_usd),v:c=>Math.round(c.debt_usd*100)/100},{t:'G1 открыто',n:1,f:c=>c.g1_qty?`<span class="tag t-a">${c.g1_qty} шт.</span>`:'',v:c=>c.g1_qty},
+   {t:'Telegram',f:c=>c.tg_chat_id?(c.tg_enabled?'<span class="tag t-g">подключён</span>':'<span class="tag t-a">уведомления выкл.</span>'):'<span class="tag t-n">нет</span>',v:c=>c.tg_chat_id?(c.tg_enabled?'подключён':'уведомления выкл.'):'нет'},{t:'Последняя операция',h:1,f:c=>dt(c.last_op),v:c=>c.last_op||''}];
+  const cols=all.filter(c=>!c.h);
+  m.innerHTML=`<h1>Клиенты</h1><div class="cmd"><button class="btn pri" id="addC">+ Новый клиент</button><button class="btn" id="expC">Выгрузить в Excel</button><span class="sp"></span>
    <input type="search" id="fs" placeholder="Поиск"><select id="ft"><option value="">Все</option><option value="master">Мастера</option><option value="korporatsiya">Корпорации</option></select><label class="row"><input type="checkbox" id="fd" style="min-height:0"> Только должники</label></div><div id="cg"></div>`;
   let rows=[];const st={i:null,d:1};
   const draw=()=>{const s=f.s.toLowerCase();rows=applySort(S.clients.filter(c=>(!s||(c.name+' '+(c.contact||'')+' '+(c.phone||'')).toLowerCase().includes(s))&&(!f.t||c.type===f.t)&&(!f.d||c.debt_uzs>0||c.g1_qty>0)),cols,st);
-    $('#cg').innerHTML=grid(cols,rows,{rowAttr:c=>`class="click" data-c="${c.id}"`,foot:['Итого: '+rows.length,'','','',som(rows.reduce((a,c)=>a+Number(c.debt_uzs),0)),usd(rows.reduce((a,c)=>a+Number(c.debt_usd),0)),rows.reduce((a,c)=>a+c.g1_qty,0),'','']});
+    $('#cg').innerHTML=grid(cols,rows,{rowAttr:c=>`class="click" data-c="${c.id}"`,foot:['Итого: '+rows.length,'','',som(rows.reduce((a,c)=>a+Math.max(Number(c.debt_uzs),0),0)),rows.reduce((a,c)=>a+c.g1_qty,0)||'','']});
     $('#cg').querySelectorAll('[data-c]').forEach(tr=>tr.onclick=()=>openClient(tr.dataset.c))};
   attachSort($('#cg'),cols,st,draw);
   $('#fs').oninput=e=>{f.s=e.target.value;draw()};$('#ft').onchange=e=>{f.t=e.target.value;draw()};$('#fd').onchange=e=>{f.d=e.target.checked;draw()};
-  $('#addC').onclick=()=>editClient(null);$('#expC').onclick=()=>exportXlsx('Клиенты',cols,rows);draw();
+  $('#addC').onclick=()=>editClient(null);$('#expC').onclick=()=>exportXlsx('Клиенты',all,rows);draw();
 };
 function editClient(c){
   const ov=dialog(c?'Редактировать клиента':'Новый клиент',`<div class="fg"><label class="f">Название*<input id="c_n" value="${esc(c?.name||'')}"></label>
@@ -687,26 +664,27 @@ async function openClient(id){
 function newPayment(clientId){
   const ov=dialog("Приём оплаты",`<div class="fg"><label class="f">Клиент*<select id="p_c"><option value="">— выберите —</option>${clientOptions(clientId)}</select></label>
    <label class="f">Способ<select id="p_m"><option>наличные</option><option>карта</option><option>перечисление</option><option>доллары</option></select></label><label class="f hidden" id="p_uw">Сумма, $<input id="p_u" inputmode="decimal"></label><label class="f">Сумма, сум*<input id="p_a" inputmode="numeric"></label>
-   <label class="f">Дата<input id="p_d" type="date" value="${today()}"></label><label class="f">Курс (1$)<input id="p_r" inputmode="decimal" value="${S.rate?S.rate.usd:''}"></label><label class="f">Примечание<input id="p_n"></label></div><p id="p_info" class="mut"></p>`,
+   <label class="f">Дата<input id="p_d" type="date" value="${today()}"></label><label class="f hidden" id="p_rw">Курс (1$)<input id="p_r" inputmode="decimal" value="${S.rate?S.rate.usd:''}"></label><label class="f">Примечание<input id="p_n"></label></div><p id="p_info" class="mut"></p>`,
    {size:'',onOk:async ov=>{const cid=ov.querySelector('#p_c').value,a=num(ov.querySelector('#p_a').value);if(!cid)throw new Error('Выберите клиента');if(a<=0)throw new Error('Введите сумму');
-     await q(sb.rpc('add_payment',{p:{client_id:Number(cid),amount_uzs:a,method:ov.querySelector('#p_m').value,pay_date:ov.querySelector('#p_d').value,usd_rate:num(ov.querySelector('#p_r').value)||null,note:[ov.querySelector('#p_m').value==='доллары'&&num(ov.querySelector('#p_u').value)?`$${ov.querySelector('#p_u').value.trim()}`:'',ov.querySelector('#p_n').value.trim()].filter(Boolean).join(' · ')}}));
+     await q(sb.rpc('add_payment',{p:{client_id:Number(cid),amount_uzs:a,method:ov.querySelector('#p_m').value,pay_date:ov.querySelector('#p_d').value,usd_rate:ov.querySelector('#p_m').value==='доллары'?(num(ov.querySelector('#p_r').value)||null):null,note:[ov.querySelector('#p_m').value==='доллары'&&num(ov.querySelector('#p_u').value)?`$${ov.querySelector('#p_u').value.trim()}`:'',ov.querySelector('#p_n').value.trim()].filter(Boolean).join(' · ')}}));
      {const cl=clientById(cid);if(!S.bot){try{S.bot=await fn('bot',{action:'info'})}catch(e){S.bot={}}}toast(tgOn(cl)?'Оплата сохранена, клиенту отправлено сообщение в Telegram':'Оплата сохранена')}await loadAll(true);if(clientId)openClient(clientId);render()}});
   const info=()=>{const c=clientById(ov.querySelector('#p_c').value);const a=num(ov.querySelector('#p_a').value);const after=c?c.debt_uzs-a:0;
     ov.querySelector('#p_info').textContent=c?`Текущий долг: ${som(c.debt_uzs)} сум → после оплаты: ${som(after)} сум${after<0?` (переплата ${som(-after)} сум останется авансом)`:''}`:''};
   /* dollarda to'lov: summa kurs bo'yicha so'mga o'giriladi, qarz so'mda kamayadi */
   const usdCalc=()=>{const u=num(ov.querySelector('#p_u').value),r=num(ov.querySelector('#p_r').value);if(u&&r)ov.querySelector('#p_a').value=som(u*r);info()};
-  ov.querySelector('#p_m').onchange=e=>{ov.querySelector('#p_uw').classList.toggle('hidden',e.target.value!=='доллары')};
+  ov.querySelector('#p_m').onchange=e=>{const d=e.target.value!=='доллары';ov.querySelector('#p_uw').classList.toggle('hidden',d);ov.querySelector('#p_rw').classList.toggle('hidden',d)};
   ov.querySelector('#p_u').oninput=usdCalc;ov.querySelector('#p_r').oninput=usdCalc;
   ov.querySelector('#p_c').onchange=info;ov.querySelector('#p_a').oninput=e=>{info()};ov.querySelector('#p_a').onblur=e=>{e.target.value=som(num(e.target.value))};info();
 }
 
 R.pays=async m=>{
   const[,pays]=await Promise.all([loadAll(),q(sb.from('payments').select('*').order('pay_date',{ascending:false}).order('id',{ascending:false}).limit(500))]);
-  const cols=[{t:'Дата',f:p=>dt(p.pay_date),v:p=>p.pay_date},{t:'Клиент',f:p=>esc(clientById(p.client_id)?.name||''),v:p=>clientById(p.client_id)?.name||''},{t:'Сумма, сум',n:1,f:p=>`<b>${som(p.amount_uzs)}</b>`,v:p=>Number(p.amount_uzs)},
-   {t:'Курс',n:1,f:p=>rt(p.usd_rate),v:p=>Number(p.usd_rate)},{t:'Сумма $',n:1,f:p=>p.usd_rate?usd(p.amount_uzs/p.usd_rate):'',v:p=>p.usd_rate?Math.round(p.amount_uzs/p.usd_rate*100)/100:''},{t:'Способ',f:p=>esc(p.method),v:p=>p.method},{t:'Примечание',f:p=>esc(p.note||''),v:p=>p.note||''},{t:'Кто',f:p=>esc(who(p.created_by)),v:p=>who(p.created_by)},
-   {t:'',f:p=>admin()?`<button class="btn sm dan" data-dp="${p.id}" aria-label="Удалить">×</button>`:''}];
-  m.innerHTML=`<h1>Оплаты</h1><div class="cmd"><button class="btn pri" id="newP">+ Принять оплату</button><button class="btn" id="expY">Выгрузить в Excel</button></div>${grid(cols,pays,{foot:['Итого',''+pays.length,som(pays.reduce((a,p)=>a+Number(p.amount_uzs),0)),'','','','','',''],empty:'Оплат пока нет'})}`;
-  $('#newP').onclick=()=>newPayment();$('#expY').onclick=()=>exportXlsx("Оплаты",cols.filter(c=>c.v),pays);
+  const all=[{t:'Дата',f:p=>dt(p.pay_date),v:p=>p.pay_date},{t:'Клиент',f:p=>esc(clientById(p.client_id)?.name||''),v:p=>clientById(p.client_id)?.name||''},{t:'Сумма, сум',n:1,f:p=>`<b>${som(p.amount_uzs)}</b>`,v:p=>Number(p.amount_uzs)},
+   {t:'Курс',h:1,n:1,f:p=>rt(p.usd_rate),v:p=>Number(p.usd_rate)},{t:'Сумма $',h:1,n:1,f:p=>p.usd_rate?usd(p.amount_uzs/p.usd_rate):'',v:p=>p.usd_rate?Math.round(p.amount_uzs/p.usd_rate*100)/100:''},{t:'Способ',f:p=>esc(p.method),v:p=>p.method},{t:'Примечание',f:p=>esc(p.note||''),v:p=>p.note||''},{t:'Кто',h:1,f:p=>esc(who(p.created_by)),v:p=>who(p.created_by)},
+   {t:'',f:p=>admin()?`<button class="btn sm dan" data-dp="${p.id}" aria-label="Удалить" title="Удалить">×</button>`:''}];
+  const cols=all.filter(c=>!c.h);
+  m.innerHTML=`<h1>Оплаты</h1><div class="cmd"><button class="btn pri" id="newP">+ Принять оплату</button><button class="btn" id="expY">Выгрузить в Excel</button></div>${grid(cols,pays,{foot:['Итого: '+pays.length,'',som(pays.reduce((a,p)=>a+Number(p.amount_uzs),0)),'','',''],empty:'Оплат пока нет'})}`;
+  $('#newP').onclick=()=>newPayment();$('#expY').onclick=()=>exportXlsx("Оплаты",all.filter(c=>c.v),pays);
   m.querySelectorAll('[data-dp]').forEach(b=>b.onclick=()=>confirmDlg("Удаление оплаты","Долг снова увеличится, клиенту уйдёт сообщение об исправлении.",async()=>{await q(sb.from('payments').delete().eq('id',b.dataset.dp));toast('Оплата удалена');await loadAll(true);render()}));
 };
 
@@ -731,7 +709,7 @@ R.sup=async m=>{
 
 R.set=async m=>{
   const [,rates,users,logs,st,cfg]=await Promise.all([loadAll(),q(sb.from('rates').select('*').order('day',{ascending:false}).limit(10)),
-    q(sb.from('profiles').select('*').order('created_at')),q(sb.rpc('tg_log_list',{p_limit:50})),
+    q(sb.from('profiles').select('*').order('created_at')),q(sb.rpc('tg_log_list',{p_limit:20})),
     fn('bot',{action:admin()?'status':'info'}).catch(e=>({reason:e.message})),
     admin()?q(sb.from('settings').select('key,value').in('key',['bot_token','stock_months'])):Promise.resolve([])]);
   S.bot={bot_username:st.bot_username||null,enabled:st.enabled};
@@ -751,20 +729,20 @@ R.set=async m=>{
     :`<p>${S.bot.bot_username?`Бот: <b>@${esc(S.bot.bot_username)}</b> ${S.bot.enabled===false?'<span class="tag t-a">остановлен</span>':'<span class="tag t-g">работает</span>'}`:'<span class="tag t-n">Бот не подключён</span>'} · подключено клиентов: ${linked} / ${actv}</p>`;
   m.innerHTML=`<h1>Настройки</h1><div class="cols">
    <div class="card"><h2>Telegram-бот</h2>${botLine}
-    ${admin()?`<p class="mut" style="font-size:12px;margin:10px 0 6px">Новый бот: в Telegram @BotFather → /newbot. Вставьте выданный токен сюда и нажмите «Сохранить и подключить». Если смените бота, клиентам нужно заново подключиться по ссылке.</p>
+    ${admin()?`<p class="mut" style="font-size:12px;margin:10px 0 6px">Токен бота (из @BotFather):</p>
     <div class="row"><input id="bTok" type="password" placeholder="Токен бота" value="${esc(cv('bot_token'))}" style="flex:1" autocomplete="off"><button class="btn pri" id="bSet">Сохранить и подключить</button></div>
     <div class="row" style="margin-top:8px"><button class="btn" id="bChk">Проверить статус</button>
      ${st.bot_username?(st.enabled===false?'<button class="btn" id="bOn">Включить бота</button>':'<button class="btn dan" id="bOff">Остановить бота</button>'):''}
      ${st.bot_username&&st.enabled!==false?`<button class="btn" id="bAll">Сообщение всем (${linked})</button>`:''}</div>`:''}
-    <p class="mut" style="font-size:12px">Подключить клиента: Клиенты → откройте клиента → «Скопировать ссылку Telegram» и отправьте ему. Там же можно написать сообщение, выключить уведомления или отключить.</p></div>
-   <div class="card"><h2>Рекомендация заказа</h2><p class="mut" style="margin-top:-4px">Программа сама следит за расходом каждой запчасти (продажи + гарантия) и считает, сколько заказать, чтобы запаса хватало на указанное число месяцев.</p>
+    <p class="mut" style="font-size:12px">Клиента подключают из его карточки: «Скопировать ссылку Telegram».</p></div>
+   <div class="card"><h2>Запас на складе</h2>
     ${admin()?`<div class="row"><label class="f" style="flex:0 0 160px">Запас, месяцев<input id="zM" inputmode="numeric" value="${esc(cv('stock_months')||'3')}"></label><button class="btn" id="zSave" style="align-self:end">Сохранить</button></div>`:`<p>Запас: <b>${months} мес.</b></p>`}
-    <p class="mut" style="font-size:12px">Расход берётся за последние ${S.parts[0]?.period_days||30} дн. (максимум 180). Для запчастей без расхода используется «Мин. запас».</p>
-    <h2 style="margin-top:14px">Курс доллара</h2><p class="mut" style="margin-top:-4px">Обновляется автоматически каждый день в 09:05 с сайта ЦБ. Продажи и оплаты записываются по курсу своего дня.</p>
+    <p class="mut" style="font-size:12px">«Нужно заказать» считается так, чтобы запаса хватало на столько месяцев с учётом срока доставки.</p>
+    <h2 style="margin-top:14px">Курс доллара</h2><p class="mut" style="margin-top:-4px">Обновляется сам каждый день с сайта ЦБ.</p>
     <div class="row"><button class="btn" id="rUpd">Обновить из интернета</button><input id="rMan" inputmode="decimal" placeholder="Вручную: 12 050" style="width:130px"><button class="btn" id="rSave">Сохранить как курс на сегодня</button></div>
-    <div class="lst" style="margin-top:8px">${rates.slice(0,5).map(r=>`<div><span>${dt(r.day)}</span><span><b>${rt(r.usd)}</b> <span class="mut">${esc(r.source||'')}</span></span></div>`).join('')}</div></div>
+    <div class="lst" style="margin-top:8px">${rates.slice(0,3).map(r=>`<div><span>${dt(r.day)}</span><span><b>${rt(r.usd)}</b> <span class="mut">${esc(r.source||'')}</span></span></div>`).join('')}</div></div>
   </div>
-  <div class="card" style="margin-bottom:12px"><h2>Журнал сообщений Telegram</h2>
+  <div class="card" style="margin-bottom:12px"><h2>Последние сообщения Telegram</h2>
    ${grid([{t:'Время',f:l=>new Date(l.created_at).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'})},{t:'Клиент',f:l=>esc(clientById(l.client_id)?.name||'—')},
      {t:'Тип',f:l=>`<span class="tag ${(KIND[l.kind]||['',''])[1]}">${(KIND[l.kind]||[esc(l.kind)])[0]}</span>`},{t:'Текст',f:l=>`<span title="${esc(l.text)}">${esc(l.text.replace(/\n+/g,' · ').slice(0,90))}</span>`},{t:'Статус',f:stTag}],logs,{empty:'Сообщений пока не было'})}</div>
   ${admin()?`<div class="card"><div class="row"><h2 style="flex:1;margin:0">Сотрудники</h2><button class="btn pri" id="uAdd">+ Добавить сотрудника</button></div><br>
