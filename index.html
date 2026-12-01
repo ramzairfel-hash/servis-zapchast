@@ -851,26 +851,26 @@ R.set=async m=>{
    <div class="who"><b>${esc(S.me.full_name)}</b><span class="mut">Логин: ${esc(S.me.login||'')} · ${admin()?'Администратор':'Сотрудник'}</span></div>
    <button class="btn" id="myPw"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3z"/></svg>Сменить пароль</button></div>
   <div class="cols">
-   <div class="card"><h2>Telegram-бот</h2>${botLine}
+   <div class="card"><h2>Курс доллара</h2><p class="mut" style="margin-top:-4px">Обновляется сам каждый день с сайта ЦБ.</p>
+    <div class="row"><button class="btn" id="rUpd">Обновить из интернета</button><input id="rMan" inputmode="decimal" placeholder="Вручную: 12 050" style="width:130px"><button class="btn" id="rSave">Сохранить как курс на сегодня</button></div>
+    <div class="lst" style="margin-top:8px">${rates.slice(0,3).map(r=>`<div><span>${dt(r.day)}</span><span><b>${rt(r.usd)}</b> <span class="mut">${esc(r.source||'')}</span></span></div>`).join('')}</div></div>
+   <div class="card"><h2>Запас на складе</h2>
+    ${admin()?`<div class="row"><label class="f" style="flex:0 0 160px">Запас, месяцев<input id="zM" inputmode="numeric" value="${esc(cv('stock_months')||'3')}"></label><button class="btn" id="zSave" style="align-self:end">Сохранить</button></div>`:`<p>Запас: <b>${months} мес.</b></p>`}
+    <p class="mut" style="font-size:12px">«Нужно заказать» считается так, чтобы запаса хватало на столько месяцев с учётом срока доставки.</p></div>
+  </div>
+  ${admin()?`<div class="card" style="margin-bottom:12px"><div class="row"><h2 style="flex:1;margin:0">Сотрудники</h2><button class="btn pri" id="uAdd">+ Добавить сотрудника</button></div><br>
+   ${grid([{t:'Имя',f:u=>esc(u.full_name)},{t:'Логин',f:u=>esc(u.login)},{t:'Роль',f:u=>u.role==='admin'?'<span class="tag t-g">Администратор</span>':'<span class="tag t-b">Сотрудник</span>'},{t:'Статус',f:u=>u.active?'Активен':'<span class="red">Заблокирован</span>'},
+     {t:'',f:u=>u.id===S.me.id?'<span class="mut">вы</span>':`<button class="btn sm" data-pw="${u.id}">Пароль</button> <button class="btn sm" data-ac="${u.id}">${u.active?'Заблокировать':'Разблокировать'}</button> <button class="btn sm" data-rl="${u.id}">${u.role==='admin'?'Сделать сотрудником':'Сделать админом'}</button> <button class="btn sm dan" data-du="${u.id}">×</button>`}],users)}</div>`:''}
+  <div class="card" style="margin-bottom:12px"><h2>Telegram-бот</h2>${botLine}
     ${admin()?`<div id="bTokBox" class="${st.bot_username?'hidden':''}"><p class="mut" style="font-size:12px;margin:10px 0 6px">Токен бота (из @BotFather):</p>
     <div class="row"><input id="bTok" type="password" placeholder="Токен бота" value="${esc(cv('bot_token'))}" style="flex:1" autocomplete="off"><button class="btn pri" id="bSet">Сохранить и подключить</button></div></div>
     <div class="row" style="margin-top:8px"><button class="btn" id="bChk">Проверить статус</button>${st.bot_username?'<button class="btn" id="bTokShow">Сменить токен</button>':''}
      ${st.bot_username?(st.enabled===false?'<button class="btn" id="bOn">Включить бота</button>':'<button class="btn dan" id="bOff">Остановить бота</button>'):''}
      ${st.bot_username&&st.enabled!==false?`<button class="btn" id="bAll">Сообщение всем (${linked})</button>`:''}</div>`:''}
     <p class="mut" style="font-size:12px">Клиента подключают из его карточки: «Скопировать ссылку Telegram».</p></div>
-   <div class="card"><h2>Запас на складе</h2>
-    ${admin()?`<div class="row"><label class="f" style="flex:0 0 160px">Запас, месяцев<input id="zM" inputmode="numeric" value="${esc(cv('stock_months')||'3')}"></label><button class="btn" id="zSave" style="align-self:end">Сохранить</button></div>`:`<p>Запас: <b>${months} мес.</b></p>`}
-    <p class="mut" style="font-size:12px">«Нужно заказать» считается так, чтобы запаса хватало на столько месяцев с учётом срока доставки.</p>
-    <h2 style="margin-top:14px">Курс доллара</h2><p class="mut" style="margin-top:-4px">Обновляется сам каждый день с сайта ЦБ.</p>
-    <div class="row"><button class="btn" id="rUpd">Обновить из интернета</button><input id="rMan" inputmode="decimal" placeholder="Вручную: 12 050" style="width:130px"><button class="btn" id="rSave">Сохранить как курс на сегодня</button></div>
-    <div class="lst" style="margin-top:8px">${rates.slice(0,3).map(r=>`<div><span>${dt(r.day)}</span><span><b>${rt(r.usd)}</b> <span class="mut">${esc(r.source||'')}</span></span></div>`).join('')}</div></div>
-  </div>
   <div class="card" style="margin-bottom:12px"><h2>Последние сообщения Telegram</h2>
    ${grid([{t:'Время',f:l=>new Date(l.created_at).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'})},{t:'Клиент',f:l=>esc(clientById(l.client_id)?.name||'—')},
-     {t:'Тип',f:l=>`<span class="tag ${(KIND[l.kind]||['',''])[1]}">${(KIND[l.kind]||[esc(l.kind)])[0]}</span>`},{t:'Текст',f:l=>`<span title="${esc(l.text)}">${esc(l.text.replace(/\n+/g,' · ').slice(0,90))}</span>`},{t:'Статус',f:stTag}],logs,{empty:'Сообщений пока не было'})}</div>
-  ${admin()?`<div class="card"><div class="row"><h2 style="flex:1;margin:0">Сотрудники</h2><button class="btn pri" id="uAdd">+ Добавить сотрудника</button></div><br>
-   ${grid([{t:'Имя',f:u=>esc(u.full_name)},{t:'Логин',f:u=>esc(u.login)},{t:'Роль',f:u=>u.role==='admin'?'<span class="tag t-g">Администратор</span>':'<span class="tag t-b">Сотрудник</span>'},{t:'Статус',f:u=>u.active?'Активен':'<span class="red">Заблокирован</span>'},
-     {t:'',f:u=>u.id===S.me.id?'<span class="mut">вы</span>':`<button class="btn sm" data-pw="${u.id}">Пароль</button> <button class="btn sm" data-ac="${u.id}">${u.active?'Заблокировать':'Разблокировать'}</button> <button class="btn sm" data-rl="${u.id}">${u.role==='admin'?'Сделать сотрудником':'Сделать админом'}</button> <button class="btn sm dan" data-du="${u.id}">×</button>`}],users)}</div>`:''}`;
+     {t:'Тип',f:l=>`<span class="tag ${(KIND[l.kind]||['',''])[1]}">${(KIND[l.kind]||[esc(l.kind)])[0]}</span>`},{t:'Текст',f:l=>`<span title="${esc(l.text)}">${esc(l.text.replace(/\n+/g,' · ').slice(0,90))}</span>`},{t:'Статус',f:stTag}],logs,{empty:'Сообщений пока не было'})}</div>`;
   $('#myPw').onclick=()=>$('#meBox').click();
   $('#rUpd').onclick=async()=>{try{const r=await fn('kurs');toast(`Курс: ${rt(r.usd)} (${r.source})`);await ensureRate();render()}catch(e){toast(e.message,true)}};
   $('#rSave').onclick=async()=>{const v=num($('#rMan').value);if(!v)return toast('Введите курс',true);await q(sb.from('rates').upsert({day:today(),usd:v,source:"вручную"}));await ensureRate();toast('Сохранено');render()};
