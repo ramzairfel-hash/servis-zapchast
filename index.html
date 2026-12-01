@@ -152,6 +152,10 @@ main.loading{opacity:.75;pointer-events:none}
 code{background:var(--code);padding:1px 5px;border-radius:3px;font-size:12px;overflow-wrap:anywhere}
 /* zapchastlar sahifasi: guruh tugmalari, kodlar, guruh chiziqlari, kartochka */
 .cmd input.big{flex:1 1 320px;max-width:460px;min-height:36px}
+.acct{display:flex;align-items:center;gap:12px;margin-bottom:12px;padding:12px 16px}
+.acct>svg{width:36px;height:36px;flex:none;color:var(--ink2);background:var(--hd);border-radius:50%;padding:6px}
+.acct .who{flex:1;display:grid;line-height:1.35}
+.acct .who span{font-size:13px}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
 .chip{border:1px solid var(--line2);background:var(--ctl);border-radius:var(--r);padding:5px 12px;cursor:pointer;min-height:34px;font-size:13px;white-space:nowrap}
 .chip:hover{background:var(--ctlh)}
@@ -318,9 +322,8 @@ $('#meBox').onclick=()=>dialog('Сменить пароль',`<label class="f">�
   {size:'sm',onOk:async d=>{const a=d.querySelector('#mp1').value,b=d.querySelector('#mp2').value;if(a.length<6)throw new Error('Пароль — минимум 6 символов');if(a!==b)throw new Error('Пароли не совпадают');
     const{error}=await sb.auth.updateUser({password:a});if(error)throw new Error(error.message);toast('Пароль изменён')}});
 
-function renderNav(){$('#nav').innerHTML=PAGES.map(([k,t])=>`<a data-p="${k}"><svg viewBox="0 0 24 24" fill="currentColor">${ICON[k]}</svg>${t}</a>`).join('')
-    +`<a data-pw="1" style="margin-top:12px;border-top:1px solid var(--line)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3z"/></svg>Сменить пароль</a>`;
-  $('#nav').onclick=e=>{const a=e.target.closest('a');if(!a)return;$('#nav').classList.remove('open');if(a.dataset.pw)$('#meBox').click();else go(a.dataset.p)}}
+function renderNav(){$('#nav').innerHTML=PAGES.map(([k,t])=>`<a data-p="${k}"><svg viewBox="0 0 24 24" fill="currentColor">${ICON[k]}</svg>${t}</a>`).join('');
+  $('#nav').onclick=e=>{const a=e.target.closest('a');if(!a)return;$('#nav').classList.remove('open');go(a.dataset.p)}}
 /* telefonda menyu tashqarisiga bosilsa yopiladi */
 document.addEventListener('click',e=>{const n=$('#nav');if(n.classList.contains('open')&&!n.contains(e.target)&&!e.target.closest('#menuBtn'))n.classList.remove('open')});
 function go(p){S.page=p;location.hash=p;document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p));render(false)}
@@ -843,7 +846,11 @@ R.set=async m=>{
         ${st.other_url?`<div><span class="red">Бот подключён к другому адресу</span><code>${esc(st.other_url)}</code></div>`:''}</div>`
       :`<p><span class="tag t-n">Бот не подключён</span> <span class="mut">${esc(st.reason||'')}</span></p>`)
     :`<p>${S.bot.bot_username?`Бот: <b>@${esc(S.bot.bot_username)}</b> ${S.bot.enabled===false?'<span class="tag t-a">остановлен</span>':'<span class="tag t-g">работает</span>'}`:'<span class="tag t-n">Бот не подключён</span>'} · подключено клиентов: ${linked} / ${actv}</p>`;
-  m.innerHTML=`<h1>Настройки</h1><div class="cols">
+  m.innerHTML=`<h1>Настройки</h1>
+  <div class="card acct"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4 0-9 2-9 5v3h18v-3c0-3-5-5-9-5z"/></svg>
+   <div class="who"><b>${esc(S.me.full_name)}</b><span class="mut">Логин: ${esc(S.me.login||'')} · ${admin()?'Администратор':'Сотрудник'}</span></div>
+   <button class="btn" id="myPw"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3z"/></svg>Сменить пароль</button></div>
+  <div class="cols">
    <div class="card"><h2>Telegram-бот</h2>${botLine}
     ${admin()?`<p class="mut" style="font-size:12px;margin:10px 0 6px">Токен бота (из @BotFather):</p>
     <div class="row"><input id="bTok" type="password" placeholder="Токен бота" value="${esc(cv('bot_token'))}" style="flex:1" autocomplete="off"><button class="btn pri" id="bSet">Сохранить и подключить</button></div>
@@ -864,6 +871,7 @@ R.set=async m=>{
   ${admin()?`<div class="card"><div class="row"><h2 style="flex:1;margin:0">Сотрудники</h2><button class="btn pri" id="uAdd">+ Добавить сотрудника</button></div><br>
    ${grid([{t:'Имя',f:u=>esc(u.full_name)},{t:'Логин',f:u=>esc(u.login)},{t:'Роль',f:u=>u.role==='admin'?'<span class="tag t-g">Администратор</span>':'<span class="tag t-b">Сотрудник</span>'},{t:'Статус',f:u=>u.active?'Активен':'<span class="red">Заблокирован</span>'},
      {t:'',f:u=>u.id===S.me.id?'<span class="mut">вы</span>':`<button class="btn sm" data-pw="${u.id}">Пароль</button> <button class="btn sm" data-ac="${u.id}">${u.active?'Заблокировать':'Разблокировать'}</button> <button class="btn sm" data-rl="${u.id}">${u.role==='admin'?'Сделать сотрудником':'Сделать админом'}</button> <button class="btn sm dan" data-du="${u.id}">×</button>`}],users)}</div>`:''}`;
+  $('#myPw').onclick=()=>$('#meBox').click();
   $('#rUpd').onclick=async()=>{try{const r=await fn('kurs');toast(`Курс: ${rt(r.usd)} (${r.source})`);await ensureRate();render()}catch(e){toast(e.message,true)}};
   $('#rSave').onclick=async()=>{const v=num($('#rMan').value);if(!v)return toast('Введите курс',true);await q(sb.from('rates').upsert({day:today(),usd:v,source:"вручную"}));await ensureRate();toast('Сохранено');render()};
   if(admin()){
