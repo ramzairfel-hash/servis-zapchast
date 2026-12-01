@@ -463,7 +463,7 @@ R.parts=async m=>{
   const gsort=(a,b)=>String(a||'я').localeCompare(String(b||'я'),'ru',{numeric:true});
   m.innerHTML=`<h1>Запчасти</h1>
   <div class="cmd"><input type="search" id="fs" class="big" placeholder="Поиск: название или любой код" value="${esc(f.s)}">
-   ${S.products.length>1?`<select id="fp"><option value="">Все модели</option>${S.products.map(p=>`<option value="${p.id}" ${p.id==f.prod?'selected':''}>${esc(p.name)}</option>`).join('')}</select>`:''}
+   ${S.products.length>1?`<select id="fp"><option value="">Все модели</option>${S.products.map(p=>{const n=S.parts.filter(x=>x.product_id==p.id).length;return `<option value="${p.id}" ${p.id==f.prod?'selected':''}>${esc(p.name)} (${n})</option>`}).join('')}</select>`:''}
    <span class="sp"></span><button class="btn pri" id="addP">+ Новая запчасть</button><button class="btn" id="impP">Импорт из Excel</button><button class="btn" id="expP">Выгрузить в Excel</button><button class="btn" id="adjP">Инвентаризация</button></div>
   <div class="chips" id="chips"></div>
   <div id="pg"></div><p class="mut hint" style="font-size:12px;margin:6px 0 0">Нажмите на строку — откроется карточка запчасти. Нажмите на код — он скопируется. Цену и себестоимость можно менять прямо в ячейке.</p>`;
@@ -479,7 +479,7 @@ R.parts=async m=>{
     rows=S.parts.filter(p=>match(p,s)&&(!f.prod||p.product_id==f.prod)&&(f.low?p.to_order>0:(!f.grp||(p.grp||'')===f.grp)));
     rows.sort((a,b)=>gsort(a.grp,b.grp)||String(a.name).localeCompare(String(b.name),'ru',{numeric:true}));applySort(rows,cols,st);
     drawChips();
-    if(!rows.length){$('#pg').innerHTML=`<div class="gridwrap"><div class="empty">${S.parts.length?'Ничего не найдено':'Запчастей пока нет — добавьте или импортируйте из Excel'}</div></div>`;return}
+    if(!rows.length){$('#pg').innerHTML=`<div class="gridwrap"><div class="empty">${!S.parts.length?'Запчастей пока нет — добавьте или импортируйте из Excel':(f.prod&&!S.parts.some(p=>p.product_id==f.prod))?`У модели «${esc(S.products.find(x=>x.id==f.prod)?.name||'')}» пока нет запчастей. Загрузите её список через «Импорт из Excel» или добавьте кнопкой «Новая запчасть».`:'Ничего не найдено'}</div></div>`;return}
     const bands=st.i==null&&!s;let html='',n=0,last=null;
     const head=`<tr><th class="rn"></th>${cols.map((c,i)=>`<th class="${c.n?'n':''}" data-i="${i}"${c.w?` style="width:${c.w}px"`:''}>${c.t}${st.i===i?(st.d>0?' ▲':' ▼'):''}</th>`).join('')}</tr>`;
     for(const p of rows){
