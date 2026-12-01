@@ -852,9 +852,9 @@ R.set=async m=>{
    <button class="btn" id="myPw"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3z"/></svg>Сменить пароль</button></div>
   <div class="cols">
    <div class="card"><h2>Telegram-бот</h2>${botLine}
-    ${admin()?`<p class="mut" style="font-size:12px;margin:10px 0 6px">Токен бота (из @BotFather):</p>
-    <div class="row"><input id="bTok" type="password" placeholder="Токен бота" value="${esc(cv('bot_token'))}" style="flex:1" autocomplete="off"><button class="btn pri" id="bSet">Сохранить и подключить</button></div>
-    <div class="row" style="margin-top:8px"><button class="btn" id="bChk">Проверить статус</button>
+    ${admin()?`<div id="bTokBox" class="${st.bot_username?'hidden':''}"><p class="mut" style="font-size:12px;margin:10px 0 6px">Токен бота (из @BotFather):</p>
+    <div class="row"><input id="bTok" type="password" placeholder="Токен бота" value="${esc(cv('bot_token'))}" style="flex:1" autocomplete="off"><button class="btn pri" id="bSet">Сохранить и подключить</button></div></div>
+    <div class="row" style="margin-top:8px"><button class="btn" id="bChk">Проверить статус</button>${st.bot_username?'<button class="btn" id="bTokShow">Сменить токен</button>':''}
      ${st.bot_username?(st.enabled===false?'<button class="btn" id="bOn">Включить бота</button>':'<button class="btn dan" id="bOff">Остановить бота</button>'):''}
      ${st.bot_username&&st.enabled!==false?`<button class="btn" id="bAll">Сообщение всем (${linked})</button>`:''}</div>`:''}
     <p class="mut" style="font-size:12px">Клиента подключают из его карточки: «Скопировать ссылку Telegram».</p></div>
@@ -878,6 +878,8 @@ R.set=async m=>{
     const busy=async(b,f)=>{b.disabled=true;try{await f()}catch(e){toast(e.message,true)}finally{b.disabled=false}};
     $('#bSet').onclick=e=>busy(e.target,async()=>{await q(sb.from('settings').update({value:$('#bTok').value.trim()||null}).eq('key','bot_token'));const r=await fn('bot',{action:'setup'});toast('Бот подключён: @'+r.bot_username);render()});
     $('#bChk').onclick=e=>busy(e.target,async()=>{await render();toast('Статус обновлён')});
+    /* bot ulangan bo'lsa token maydoni yashirin; faqat «Сменить токен» bosilganda chiqadi */
+    $('#bTokShow')?.addEventListener('click',e=>{$('#bTokBox').classList.remove('hidden');e.target.remove();$('#bTok').value='';$('#bTok').focus()});
     $('#bOff')?.addEventListener('click',()=>confirmDlg("Остановка бота","Клиентам перестанут уходить сообщения, новые клиенты не смогут подключиться. Включить снова — кнопкой «Включить бота».",async()=>{await fn('bot',{action:'stop'});toast("Бот остановлен");render()},'Да, остановить'));
     $('#bOn')?.addEventListener('click',e=>busy(e.target,async()=>{const r=await fn('bot',{action:'setup'});toast('Бот снова включён: @'+r.bot_username);render()}));
     $('#bAll')?.addEventListener('click',()=>dialog('Сообщение всем',`<p class="mut">Будет отправлено ${linked-muted} клиентам, подключённым к Telegram с включёнными уведомлениями.</p><label class="f">Сообщение<textarea id="ba" rows="5" style="width:100%"></textarea></label>`,
