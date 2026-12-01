@@ -358,7 +358,7 @@ async function loadAll(force){
 async function ensureRate(){
   let r=await q(sb.from('rates').select('*').order('day',{ascending:false}).limit(1));
   if(!r.length||r[0].day<today()){try{await fn('kurs');r=await q(sb.from('rates').select('*').order('day',{ascending:false}).limit(1))}catch(e){}}
-  S.rate=r[0]||null;$('#rateBox').textContent=S.rate?`1$ = ${rt(S.rate.usd)} сум`:'Нет курса';
+  S.rate=r[0]||null;$('#rateBox').textContent=S.rate?`1$ = ${rt(S.rate.usd)}${S.rate.eur?` · 1€ = ${rt(S.rate.eur)}`:''} сум`:'Нет курса';
 }
 const partById=id=>S.parts.find(p=>p.id==id);
 const clientById=id=>S.clients.find(c=>c.id==id);
@@ -462,29 +462,37 @@ R.parts=async m=>{
    {k:'code',og:1,t:'Part Code',w:140,f:p=>codeCell(p.code),v:p=>p.code||''},
    {k:'tr',og:1,t:'Tanımlama',c:'nm l2',f:p=>esc(p.name_tr||''),v:p=>p.name_tr||''},
    {k:'en',og:1,t:'Description',c:'nm l2',f:p=>esc(p.name_en||''),v:p=>p.name_en||''},
+   /* og:2 — narx guruhi (+/−): EUR joriy/yangi, USD, vazn, kargo, Себест. Turkiya: EUR kiritiladi, USD o'zi hisoblanadi; Xitoy: USD to'g'ridan-to'g'ri kiritiladi */
+   {k:'eurc',og:2,t:'Цена EUR (Текущ)',n:1,ed:p=>p.cargo_kind!=='cn',f:p=>p.cargo_kind==='cn'?'<span class="mut">—</span>':`<input data-id="${p.id}" data-k="price_eur_cur" value="${p.price_eur_cur??''}" inputmode="decimal" aria-label="Цена EUR текущая">`,v:p=>p.price_eur_cur==null?'':Number(p.price_eur_cur)},
+   {k:'eurn',og:2,t:'Цена EUR (Новая)',n:1,ed:p=>p.cargo_kind!=='cn',f:p=>p.cargo_kind==='cn'?'<span class="mut">—</span>':`<input data-id="${p.id}" data-k="price_eur_new" value="${p.price_eur_new??''}" inputmode="decimal" aria-label="Цена EUR новая">`,v:p=>p.price_eur_new==null?'':Number(p.price_eur_new)},
+   {k:'usd',og:2,t:'Цена USD',n:1,ed:p=>p.cargo_kind==='cn',f:p=>p.cargo_kind==='cn'?`<input data-id="${p.id}" data-k="price_usd" value="${p.price_usd??''}" inputmode="decimal" aria-label="Цена USD">`:(p.usd_price!=null?`<span title="${Number(p.price_eur_new)>0?'Новая':'Текущ'} цена EUR × ${Number(p.eur_usd||0).toFixed(4)}">${usd(p.usd_price)}</span>`:''),v:p=>p.usd_price==null?'':Number(p.usd_price)},
+   {k:'w',og:2,t:'Вес, г',n:1,ed:1,f:p=>`<input data-id="${p.id}" data-k="weight_g" value="${p.weight_g??''}" inputmode="decimal" aria-label="Вес, г">`,v:p=>p.weight_g==null?'':Number(p.weight_g)},
+   {k:'cargo',og:2,t:'Карго $',n:1,f:p=>p.cargo_usd!=null?`<span title="${(Number(p.weight_g)/1000).toLocaleString('ru-RU')} кг × ${Number(p.cargo_rate)}$ (${p.cargo_kind==='cn'?'Китай':'Турция'})">${usd(p.cargo_usd)}</span>`:'',v:p=>p.cargo_usd==null?'':Number(p.cargo_usd)},
+   {k:'sebest',og:2,t:'Себест $',n:1,f:p=>p.sebest_usd!=null?`<b>${usd(p.sebest_usd)}</b>`:'',v:p=>p.sebest_usd==null?'':Number(p.sebest_usd)},
    {k:'prod',t:'Модель',f:p=>esc(p.product||''),v:p=>p.product||''},
    {k:'grp',t:'Группа',f:p=>esc(p.grp?gname(p.grp):''),v:p=>p.grp||''},
    {k:'name',t:'Наименование',c:'nm',f:p=>`<b>${esc(p.name)}</b>`,v:p=>p.name},
    {k:'qty',t:'Остаток',n:1,f:p=>p.qty,v:p=>p.qty},
    {k:'way',t:'В пути',n:1,f:p=>p.on_way||'',v:p=>p.on_way},
    {k:'ord',t:'Заказать',n:1,f:p=>p.to_order>0?`<span class="tag t-r">+${p.to_order}</span>`:'',v:p=>p.to_order},
-   {k:'cost',t:'Себест. $',n:1,ed:1,f:p=>`<input data-id="${p.id}" data-k="cost_usd" value="${p.cost_usd??''}" inputmode="decimal" aria-label="Себестоимость">`,v:p=>p.cost_usd==null?'':Number(p.cost_usd)},
    {k:'price',t:'Цена, сум',n:1,ed:1,f:p=>`<input data-id="${p.id}" data-k="price_uzs" value="${som(p.price_uzs)}" inputmode="numeric" aria-label="Цена">`,v:p=>Number(p.price_uzs)},
-   {t:'Вес, г',h:1,n:1,v:p=>p.weight_g==null?'':Number(p.weight_g)},
+   {t:'Карго (страна)',h:1,v:p=>p.cargo_kind==='cn'?'Китай':'Турция'},
    {t:'Расход/мес',h:1,n:1,v:p=>Number(p.avg_month)},
    {t:'Мин. запас',h:1,n:1,v:p=>p.min_qty},
    {t:'Стоимость склада',h:1,n:1,v:p=>Math.max(p.qty,0)*p.price_uzs}];
-  let ogHidden=false;try{ogHidden=localStorage.getItem('sz_og')==='1'}catch(e){}
-  const OGPH={k:'ogph',ph:1,t:'',w:24,f:()=>''};
+  /* «+/−» guruhlar: 1 — kodlar va tarjimalar, 2 — narxlar va Себест. Yashirilgan guruh o'rnida tor ustun qoladi */
+  const OGT={1:['Скрыть коды и переводы','Показать коды и переводы'],2:['Скрыть цены и себестоимость','Показать цены и себестоимость']};
+  const ogH={1:false,2:false};try{ogH[1]=localStorage.getItem('sz_og')==='1';ogH[2]=localStorage.getItem('sz_og2')==='1'}catch(e){}
   let cols=[];
-  const setCols=()=>{const v=all.filter(c=>!c.h);cols=ogHidden?[OGPH,...v.filter(c=>!c.og)]:v};setCols();
+  const setCols=()=>{const v=all.filter(c=>!c.h);cols=[];const seen={};for(const c of v){if(c.og&&ogH[c.og]){if(!seen[c.og]){seen[c.og]=1;cols.push({k:'ogph'+c.og,ph:1,og:c.og,t:'',w:24,f:()=>''})}}else cols.push(c)}};setCols();
+  const edOf=(c,p)=>typeof c.ed==='function'?c.ed(p):!!c.ed;
   const gsort=(a,b)=>String(a||'я').localeCompare(String(b||'я'),'ru',{numeric:true});
   m.innerHTML=`<h1>Запчасти</h1>
   <div class="cmd"><input type="search" id="fs" class="big" placeholder="Поиск: название или любой код" value="${esc(f.s)}">
    ${S.products.length>1?`<select id="fp"><option value="">Все модели</option>${S.products.map(p=>{const n=S.parts.filter(x=>x.product_id==p.id).length;return `<option value="${p.id}" ${p.id==f.prod?'selected':''}>${esc(p.name)} (${n})</option>`}).join('')}</select>`:''}
    <span class="sp"></span><button class="btn pri" id="addP">+ Новая запчасть</button><button class="btn" id="impP">Импорт из Excel</button><button class="btn" id="expP">Выгрузить в Excel</button><button class="btn" id="adjP">Инвентаризация</button></div>
   <div class="chips" id="chips"></div>
-  <div id="pg"></div><p class="mut hint" style="font-size:12px;margin:6px 0 0">Нажмите на строку — откроется карточка запчасти. Нажмите на код — он скопируется. Цену и себестоимость можно менять прямо в ячейке.</p>`;
+  <div id="pg"></div><p class="mut hint" style="font-size:12px;margin:6px 0 0">Нажмите на строку — откроется карточка запчасти. Нажмите на код — он скопируется. Цены EUR/USD, вес и цену продажи можно менять прямо в ячейке — Карго и Себест посчитаются сами.</p>`;
   let rows=[];const st={i:null,d:1};
   const norm=s=>String(s||'').toLowerCase().replace(/[^0-9a-zа-яё]/gi,'');
   const match=(p,s)=>{if(!s)return true;const hay=[p.name,p.name_en,p.name_tr,p.code,p.mfg_code,p.grp].join(' ').toLowerCase();if(hay.includes(s))return true;const n=norm(s);return n.length>=3&&norm(hay).includes(n)};
@@ -499,21 +507,22 @@ R.parts=async m=>{
     drawChips();
     if(!rows.length){$('#pg').innerHTML=`<div class="gridwrap"><div class="empty">${!S.parts.length?'Запчастей пока нет — добавьте или импортируйте из Excel':(f.prod&&!S.parts.some(p=>p.product_id==f.prod))?`У модели «${esc(S.products.find(x=>x.id==f.prod)?.name||'')}» пока нет запчастей. Загрузите её список через «Импорт из Excel» или добавьте кнопкой «Новая запчасть».`:'Ничего не найдено'}</div></div>`;return}
     const bands=st.i==null&&!s;let html='',n=0,last=null;
-    const ogN=cols.filter(c=>c.og).length;
-    const og=`<tr class="og"><th class="rn"></th>${ogHidden?`<th class="ogc"><button class="ogb" data-og title="Показать коды и переводы">+</button></th><th colspan="${cols.length-1}"></th>`
-      :`<th colspan="${ogN}" class="ogc"><span class="ogl"></span><button class="ogb" data-og title="Скрыть коды и переводы">−</button></th><th colspan="${cols.length-ogN}"></th>`}</tr>`;
+    let og='<tr class="og"><th class="rn"></th>';for(let i=0;i<cols.length;){const g=cols[i].og||0;let j=i;while(j<cols.length&&(cols[j].og||0)===g)j++;
+      og+=!g?`<th colspan="${j-i}"></th>`:ogH[g]?`<th class="ogc" colspan="${j-i}"><button class="ogb" data-og="${g}" title="${OGT[g][1]}">+</button></th>`
+        :`<th colspan="${j-i}" class="ogc"><span class="ogl"></span><button class="ogb" data-og="${g}" title="${OGT[g][0]}">−</button></th>`;i=j}
+    og+='</tr>';
     const head=og+`<tr class="hd"><th class="rn"></th>${cols.map((c,i)=>`<th class="${c.n?'n':''}${c.ph?' ph':''}"${c.v?` data-i="${i}"`:''}${c.w?` style="width:${c.w}px"`:''}>${c.t}${st.i===i?(st.d>0?' ▲':' ▼'):''}</th>`).join('')}</tr>`;
     for(const p of rows){
       if(bands&&(p.grp||'')!==last){last=p.grp||'';const k=rows.filter(r=>(r.grp||'')===last);
         html+=`<tr class="band" data-band="${esc(last)}"><td class="rn">${f.closed.has(last)?'▸':'▾'}</td><td colspan="${cols.length}">${esc(gname(last))} <span class="mut">· ${k.length} ${plural(k.length,'позиция','позиции','позиций')} · остаток ${k.reduce((a,r)=>a+Math.max(r.qty,0),0)} шт.</span></td></tr>`}
       if(bands&&f.closed.has(p.grp||''))continue;
-      html+=`<tr class="click${p.active?'':' off'}" data-id="${p.id}"><td class="rn">${++n}</td>${cols.map(c=>`<td class="${c.n?'n':''}${c.ed?' ed':''}${c.c?' '+c.c:''}${c.ph?' ph':''}">${c.f(p)}</td>`).join('')}</tr>`}
+      html+=`<tr class="click${p.active?'':' off'}" data-id="${p.id}"><td class="rn">${++n}</td>${cols.map(c=>`<td data-c="${c.k||''}" class="${c.n?'n':''}${edOf(c,p)?' ed':''}${c.c?' '+c.c:''}${c.ph?' ph':''}">${c.f(p)}</td>`).join('')}</tr>`}
     const foot=cols.map(c=>c.k==='name'?`Итого: ${rows.length}`:c.k==='qty'?rows.reduce((a,p)=>a+p.qty,0):c.k==='way'?(rows.reduce((a,p)=>a+p.on_way,0)||''):c.k==='ord'?(rows.reduce((a,p)=>a+p.to_order,0)||''):'');
     $('#pg').innerHTML=`<div class="gridwrap"><table class="grid pt"><thead>${head}</thead><tbody>${html}</tbody><tfoot><tr><td class="rn"></td>${foot.map((x,i)=>`<td class="${cols[i].n?'n':''}">${x}</td>`).join('')}</tr></tfoot></table></div>`;
     bind()};
   /* saralash: 1-bosish o'sish, 2-kamayish, 3-guruhlarga qaytish */
   $('#pg').addEventListener('click',e=>{
-    if(e.target.closest('[data-og]')){ogHidden=!ogHidden;try{localStorage.setItem('sz_og',ogHidden?'1':'0')}catch(_){}st.i=null;setCols();draw();return}
+    const ogb=e.target.closest('[data-og]');if(ogb){const g=Number(ogb.dataset.og)||1;ogH[g]=!ogH[g];try{localStorage.setItem(g===1?'sz_og':'sz_og2',ogH[g]?'1':'0')}catch(_){}st.i=null;setCols();draw();return}
     const th=e.target.closest('th[data-i]');if(th){const i=Number(th.dataset.i);if(!cols[i].v)return;if(st.i===i){if(st.d>0)st.d=-1;else st.i=null}else{st.i=i;st.d=1}draw();return}
     const cd=e.target.closest('.cd');if(cd){e.stopPropagation();copyText(cd.dataset.v);return}
     if(e.target.closest('td.ed'))return;
@@ -521,8 +530,12 @@ R.parts=async m=>{
     const tr=e.target.closest('tr[data-id]');if(tr)openPart(partById(tr.dataset.id))});
   const bind=()=>{$('#pg').querySelectorAll('td.ed input').forEach(inp=>{
       inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();inp.blur()}});
-      inp.addEventListener('change',async()=>{const p=partById(inp.dataset.id);const k=inp.dataset.k;let v=inp.value.trim()===''?null:num(inp.value);if(k!=='cost_usd'&&v==null)v=0;
-        await q(sb.from('parts').update({[k]:v}).eq('id',p.id));p[k]=v;if(k==='price_uzs')inp.value=som(v);toast('Сохранено')})})};
+      inp.addEventListener('change',async()=>{const p=partById(inp.dataset.id);const k=inp.dataset.k;let v=inp.value.trim()===''?null:num(inp.value);if(k==='price_uzs'&&v==null)v=0;
+        await q(sb.from('parts').update({[k]:v}).eq('id',p.id));p[k]=v;if(k==='price_uzs')inp.value=som(v);
+        /* narx yoki vazn o'zgarsa — USD, Карго, Себест bazadan qayta olinadi va faqat shu qatorda yangilanadi */
+        if(k!=='price_uzs'){const fr=await q(sb.from('v_parts').select('*').eq('id',p.id).single());Object.assign(p,fr);const tr=inp.closest('tr');
+          for(const c of cols)if(['usd','cargo','sebest'].includes(c.k)){const td=tr?.querySelector(`td[data-c="${c.k}"]`);if(td&&!td.contains(document.activeElement))td.innerHTML=c.f(p)}}
+        toast('Сохранено')})})};
   $('#chips').onclick=e=>{const c=e.target.closest('.chip');if(!c)return;if(c.dataset.low){f.low=!f.low;f.grp=''}else{f.low=false;f.grp=c.dataset.g}draw()};
   $('#fs').oninput=e=>{f.s=e.target.value;draw()};if($('#fp'))$('#fp').onchange=e=>{f.prod=e.target.value;draw()};
   $('#addP').onclick=()=>editPart(null);$('#expP').onclick=()=>exportXlsx('Запчасти',all.filter(c=>c.v),rows);$('#impP').onclick=importParts;$('#adjP').onclick=()=>adjustStock();
@@ -547,7 +560,10 @@ function openPart(p){if(!p)return;
     ${row('Группа',esc(p.grp||''))}
     ${row('Вес',p.weight_g!=null?`${Number(p.weight_g)} г`:'')}
     ${row('Цена продажи',`<b>${som(p.price_uzs)} сум</b>`)}
-    ${row('Себестоимость',p.cost_usd!=null&&Number(p.cost_usd)?usd(p.cost_usd):'')}
+    ${row('Цена EUR (Текущ / Новая)',p.cargo_kind==='cn'?'<span class="mut">Китай — цена сразу в USD</span>':[p.price_eur_cur,p.price_eur_new].map(x=>x==null?'—':'€'+Number(x).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})).join(' / '))}
+    ${row('Цена USD',p.usd_price!=null?usd(p.usd_price):'')}
+    ${row('Карго',p.cargo_usd!=null?`${usd(p.cargo_usd)} <span class="mut">(${(Number(p.weight_g)/1000).toLocaleString('ru-RU')} кг × ${Number(p.cargo_rate)}$, ${p.cargo_kind==='cn'?'Китай':'Турция'})</span>`:'')}
+    ${row('Себестоимость',p.sebest_usd!=null?`<b>${usd(p.sebest_usd)}</b>`:'')}
    </div>
    <div class="stats"><div><span>Остаток</span><b class="${p.qty<=0?'red':''}">${p.qty}</b></div><div><span>В пути</span><b>${p.on_way||0}</b></div>
     <div><span>Расход в месяц</span><b>${Number(p.avg_month)||0}</b></div><div><span>Нужно заказать</span><b class="${p.to_order>0?'red':''}">${p.to_order>0?'+'+p.to_order:0}</b></div></div>
@@ -564,14 +580,16 @@ function editPart(p){
    <label class="f">Код производителя<input id="e_mfg" value="${esc(p?.mfg_code||'')}"></label>
    <label class="f">Название на английском<input id="e_en" value="${esc(p?.name_en||'')}"></label>
    <label class="f">Название на турецком<input id="e_tr" value="${esc(p?.name_tr||'')}"></label>
-   <label class="f">Себестоимость, $<input id="e_cost" inputmode="decimal" value="${p?.cost_usd??''}"></label>
+   <label class="f">Цена EUR (Текущ)<input id="e_eurc" inputmode="decimal" value="${p?.price_eur_cur??''}"></label>
+   <label class="f">Цена EUR (Новая)<input id="e_eurn" inputmode="decimal" value="${p?.price_eur_new??''}"></label>
+   <label class="f">Цена USD <span class="mut">(Китай — без EUR)</span><input id="e_usd" inputmode="decimal" value="${p?.price_usd??''}"></label>
    <label class="f">Цена продажи, сум<input id="e_price" inputmode="numeric" value="${p?som(p.price_uzs):''}"></label>
    <label class="f">Мин. запас (держать не меньше)<input id="e_min" inputmode="numeric" value="${p?.min_qty??1}"></label>
    <label class="f">Вес, г<input id="e_w" inputmode="decimal" value="${p?.weight_g??''}"></label>
    <label class="f">Статус<select id="e_act"><option value="1">Активна</option><option value="0" ${p&&!p.active?'selected':''}>Не используется</option></select></label></div>`,
    {onOk:async ov=>{const v=id=>ov.querySelector(id).value.trim();if(!v('#e_name'))throw new Error('Введите название');
      const row={name:v('#e_name'),product_id:v('#e_prod')||null,grp:v('#e_grp')||null,code:v('#e_code')||null,mfg_code:v('#e_mfg')||null,name_en:v('#e_en')||null,name_tr:v('#e_tr')||null,
-       cost_usd:v('#e_cost')===''?null:num(v('#e_cost')),price_uzs:num(v('#e_price')),min_qty:num(v('#e_min')),weight_g:v('#e_w')===''?null:num(v('#e_w')),active:v('#e_act')==='1'};
+       price_eur_cur:v('#e_eurc')===''?null:num(v('#e_eurc')),price_eur_new:v('#e_eurn')===''?null:num(v('#e_eurn')),price_usd:v('#e_usd')===''?null:num(v('#e_usd')),price_uzs:num(v('#e_price')),min_qty:num(v('#e_min')),weight_g:v('#e_w')===''?null:num(v('#e_w')),active:v('#e_act')==='1'};
      if(p)await q(sb.from('parts').update(row).eq('id',p.id));else await q(sb.from('parts').insert(row));toast('Сохранено');render()}});
   if(p&&mgr()){const b=document.createElement('button');b.className='btn dan';b.textContent="Удалить";b.style.marginRight='auto';ov.querySelector('footer').prepend(b);
     b.onclick=()=>confirmDlg("Удаление",`Удалить «${p.name}»? Запчасть с движением удалить нельзя — сделайте её «Не используется».`,async()=>{await q(sb.from('parts').delete().eq('id',p.id));ov.remove();toast("Удалено");render()})}
@@ -591,7 +609,7 @@ function importParts(){
    {ok:'Импортировать',onOk:async ov=>{const rows=ov._rows;if(!rows?.length)throw new Error('Выберите файл');const pid=Number(ov.querySelector('#i_prod').value);
      const ex=S.parts.filter(p=>p.product_id==pid);let ins=[],upd=0;
      for(const r of rows){const old=ex.find(p=>p.name.trim().toLowerCase()===r.name.trim().toLowerCase());
-       if(old){const ch={};for(const k of['code','mfg_code','name_en','name_tr','grp','weight_g','price_uzs','cost_usd'])if(r[k]!=null&&r[k]!=='')ch[k]=r[k];if(Object.keys(ch).length){await q(sb.from('parts').update(ch).eq('id',old.id));upd++}}
+       if(old){const ch={};for(const k of['code','mfg_code','name_en','name_tr','grp','weight_g','price_uzs','cost_usd','price_eur_cur','price_eur_new','price_usd'])if(r[k]!=null&&r[k]!=='')ch[k]=r[k];if(Object.keys(ch).length){await q(sb.from('parts').update(ch).eq('id',old.id));upd++}}
        else ins.push({...r,price_uzs:r.price_uzs??0,product_id:pid})}
      if(ins.length)await q(sb.from('parts').insert(ins));toast(`Добавлено: ${ins.length}, обновлено: ${upd}`);render()}});
   ov.querySelector('#i_file').onchange=async e=>{const file=e.target.files[0];if(!file)return;const wb=XLSX.read(await file.arrayBuffer());const ws=wb.Sheets[wb.SheetNames[0]];
@@ -599,13 +617,15 @@ function importParts(){
     if(hi<0){ov.querySelector('#i_prev').textContent='Не найден столбец «Наименование»';return}
     const h=a[hi].map(x=>String(x).toLowerCase().trim());const col=(re,not)=>h.findIndex(x=>re.test(x)&&!(not&&not.test(x)));
     /* "tannarx" so'zida "narx" bor: narx ustuni tannarxni olib qo'ymasligi uchun ajratiladi */
-    const c={name:col(/наименование|nomi|название/),code:col(/part code|^kod$|^код$/),mfg:col(/manufactur/),en:col(/descr/),tr:col(/tanimlama|tanımlama/),grp:col(/^group|guruh|^группа/),w:col(/gramm|og'irlig|^вес/),price:col(/prodaja|narx|price|цена/,/tannarx|cost|себест/),cost:col(/tannarx|cost|себест/)};
+    const c={name:col(/наименование|nomi|название/),code:col(/part code|^kod$|^код$/),mfg:col(/manufactur/),en:col(/descr/),tr:col(/tanimlama|tanımlama/),grp:col(/^group|guruh|^группа/),w:col(/gramm|og'irlig|^вес|^ves/),price:col(/prodaja|narx|price|цена/,/tannarx|cost|себест|sebest|eur|usd|евро|\$|€/),cost:col(/tannarx|cost|себест|sebest/),
+      eurc:col(/eur.*текущ|eur.*tekush|текущ/),eurn:col(/eur.*нов|eur.*yangi|новая/),usd:col(/usd|\(\$\)/,/sebest|себест|cargo|карго/)};
     const cell=(r,i)=>i>=0&&String(r[i]??'').trim()!==''?r[i]:null;
     const str=v=>v==null?null:String(v).trim();
     /* bo'sh katak null bo'lib qoladi: bazadagi bor narx 0 bilan almashtirilmaydi */
     const rows=a.slice(hi+1).filter(r=>String(r[c.name]||'').trim()).map(r=>({name:String(r[c.name]).trim(),code:str(cell(r,c.code)),mfg_code:str(cell(r,c.mfg)),
       name_en:str(cell(r,c.en)),name_tr:str(cell(r,c.tr)),grp:str(cell(r,c.grp)),weight_g:cell(r,c.w)==null?null:num(cell(r,c.w)),
-      price_uzs:cell(r,c.price)==null?null:num(cell(r,c.price)),cost_usd:cell(r,c.cost)==null||!(num(cell(r,c.cost))>0)?null:num(cell(r,c.cost))}));
+      price_uzs:cell(r,c.price)==null?null:num(cell(r,c.price)),cost_usd:cell(r,c.cost)==null||!(num(cell(r,c.cost))>0)?null:num(cell(r,c.cost)),
+      price_eur_cur:cell(r,c.eurc)==null?null:num(cell(r,c.eurc)),price_eur_new:cell(r,c.eurn)==null?null:num(cell(r,c.eurn)),price_usd:cell(r,c.usd)==null?null:num(cell(r,c.usd))}));
     ov._rows=rows;ov.querySelector('#i_prev').innerHTML=`Найдено: <b>${rows.length}</b> запчастей${c.price<0?' <span class="red">(столбец цены не найден — цены не изменятся)</span>':''}. Например: ${rows.slice(0,3).map(r=>esc(r.name)+' — '+(r.price_uzs==null?'без цены':som(r.price_uzs)+' сум')).join('; ')}`};
 }
 
@@ -633,7 +653,7 @@ function linesEditor(ov,{withPrice,withCost,kind,productFilter}){
     body.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{lines.splice(b.dataset.del,1);draw()});
     const tot=ov.querySelector('#tot');if(tot)tot.textContent=withPrice?(kind()==='garantiya'?'Итого: 0 сум (гарантия)':`Итого: ${som(lines.reduce((a,l)=>a+l.qty*l.price_uzs,0))} сум`):`Итого: ${usd(lines.reduce((a,l)=>a+l.qty*(Number(l.cost_usd)||0),0))}`};
   const add=ov.querySelector('#addLine');
-  const addPart=(strict)=>{const p=pickPart(add.value);if(!p){if(strict&&add.value.trim())toast('Запчасть не найдена — выберите из списка',true);return}const ex=lines.find(l=>l.part_id===p.id);if(ex)ex.qty++;else lines.push({part_id:p.id,qty:1,price_uzs:Number(p.price_uzs)||0,cost_usd:p.cost_usd});add.value='';draw();add.focus()};
+  const addPart=(strict)=>{const p=pickPart(add.value);if(!p){if(strict&&add.value.trim())toast('Запчасть не найдена — выберите из списка',true);return}const ex=lines.find(l=>l.part_id===p.id);if(ex)ex.qty++;else lines.push({part_id:p.id,qty:1,price_uzs:Number(p.price_uzs)||0,cost_usd:p.sebest_usd??p.cost_usd});add.value='';draw();add.focus()};
   add.addEventListener('change',()=>addPart(false));add.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addPart(true)}});
   draw();return{lines,draw};
 }
@@ -650,7 +670,7 @@ function newOrder(supId,preset){
     ov.querySelector('#o_pl').innerHTML=S.parts.filter(p=>p.active&&(prods.includes(p.product_id)||!p.product_id)).map(p=>`<option value="${esc(p.name)} · ${esc(p.product||'')} · остаток ${p.qty} #${p.id}"></option>`).join('')};
   ov.querySelector('#o_s').onchange=setList;setList();
   const ed=linesEditor(ov,{withCost:true});
-  if(preset){preset.forEach(p=>ed.lines.push({part_id:p.id,qty:p.to_order,price_uzs:Number(p.price_uzs)||0,cost_usd:p.cost_usd}));ed.draw()}
+  if(preset){preset.forEach(p=>ed.lines.push({part_id:p.id,qty:p.to_order,price_uzs:Number(p.price_uzs)||0,cost_usd:p.sebest_usd??p.cost_usd}));ed.draw()}
 }
 async function openOrder(id){
   const o=await q(sb.from('orders').select('*,suppliers(name),order_items(id,qty,cost_usd,part_id)').eq('id',id).single());
@@ -848,7 +868,7 @@ R.sup=async m=>{
 R.set=async m=>{
   const [,rates,users,cfg]=await Promise.all([loadAll(),q(sb.from('rates').select('*').order('day',{ascending:false}).limit(10)),
     q(sb.from('profiles').select('*').order('created_at')),
-    mgr()?q(sb.from('settings').select('key,value').in('key',['stock_months'])):Promise.resolve([])]);
+    mgr()?q(sb.from('settings').select('key,value').in('key',['stock_months','cargo_tr','cargo_cn'])):Promise.resolve([])]);
   const cv=k=>cfg.find(x=>x.key===k)?.value||'';
   const months=S.parts[0]?.stock_months||Number(cv('stock_months'))||3;
   m.innerHTML=`<h1>Настройки</h1>
@@ -856,12 +876,19 @@ R.set=async m=>{
    <div class="who"><b>${esc(S.me.full_name)}</b><span class="mut">Логин: ${esc(S.me.login||'')} · ${roleName(S.me.role)}</span></div>
    <button class="btn" id="myEd">Изменить аккаунт</button><button class="btn" id="myPw"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3z"/></svg>Сменить пароль</button></div>
   <div class="cols">
-   <div class="card"><h2>Курс доллара</h2><p class="mut" style="margin-top:-4px">Обновляется сам каждый день с сайта ЦБ.</p>
-    <div class="row"><button class="btn" id="rUpd">Обновить из интернета</button><input id="rMan" inputmode="decimal" placeholder="Вручную: 12 050" style="width:130px"><button class="btn" id="rSave">Сохранить как курс на сегодня</button></div>
-    <div class="lst" style="margin-top:8px">${rates.slice(0,3).map(r=>`<div><span>${dt(r.day)}</span><span><b>${rt(r.usd)}</b> <span class="mut">${esc(r.source||'')}</span></span></div>`).join('')}</div></div>
+   <div class="card"><h2>Курс валют</h2><p class="mut" style="margin-top:-4px">Доллар и евро обновляются сами каждый день с сайта ЦБ. Можно поставить свой курс на сегодня — он не будет перезаписан.</p>
+    <div class="row"><button class="btn" id="rUpd">Обновить из интернета</button></div>
+    <div class="row" style="margin-top:8px"><label class="f" style="flex:0 0 150px">1 $ вручную, сум<input id="rMan" inputmode="decimal" placeholder="${S.rate?rt(S.rate.usd):'12 050'}"></label><button class="btn" id="rSave" style="align-self:end">Сохранить $</button>
+     <label class="f" style="flex:0 0 150px">1 € вручную, сум<input id="eMan" inputmode="decimal" placeholder="${S.rate?.eur?rt(S.rate.eur):'13 100'}"></label><button class="btn" id="eSave" style="align-self:end">Сохранить €</button></div>
+    <div class="lst" style="margin-top:8px">${rates.slice(0,3).map(r=>`<div><span>${dt(r.day)}</span><span><b>1$ = ${rt(r.usd)}</b> <span class="mut">${esc(r.source||'')}</span>${r.eur?` &nbsp; <b>1€ = ${rt(r.eur)}</b> <span class="mut">${esc(r.eur_src||'')}</span>`:''}</span></div>`).join('')}</div>
+    ${S.rate?.eur&&S.rate?.usd?`<p class="mut" style="font-size:12px;margin:8px 0 0">Сейчас: 1 € = ${(S.rate.eur/S.rate.usd).toFixed(4)} $ — по этому курсу цены EUR переводятся в USD.</p>`:''}</div>
    <div class="card"><h2>Запас на складе</h2>
     ${mgr()?`<div class="row"><label class="f" style="flex:0 0 160px">Запас, месяцев<input id="zM" inputmode="numeric" value="${esc(cv('stock_months')||'3')}"></label><button class="btn" id="zSave" style="align-self:end">Сохранить</button></div>`:`<p>Запас: <b>${months} мес.</b></p>`}
     <p class="mut" style="font-size:12px">«Нужно заказать» считается так, чтобы запаса хватало ровно на столько месяцев по среднему расходу.</p></div>
+   <div class="card"><h2>Карго, $ за 1 кг</h2>
+    ${mgr()?`<div class="row"><label class="f" style="flex:0 0 120px">Турция<input id="cTr" inputmode="decimal" value="${esc(cv('cargo_tr')||'8')}"></label><label class="f" style="flex:0 0 120px">Китай<input id="cCn" inputmode="decimal" value="${esc(cv('cargo_cn')||'4')}"></label><button class="btn" id="cSave" style="align-self:end">Сохранить</button></div>`
+      :`<p>Турция: <b>${Number(S.parts[0]?.cargo_kind==='tr'?S.parts[0].cargo_rate:8)}$</b> · Китай: <b>${Number(S.parts.find(x=>x.cargo_kind==='cn')?.cargo_rate||4)}$</b></p>`}
+    <p class="mut" style="font-size:12px">Карго = вес (кг) × ставка. Себест = Цена USD + Карго. Страна берётся у поставщика модели: Китай — ${esc(S.products.filter(x=>/кита|china|xitoy/i.test(S.suppliers.find(s=>s.id==x.supplier_id)?.country||'')).map(x=>x.name).join(', ')||'нет моделей')}; остальные — Турция.</p></div>
   </div>
   ${admin()?`<div class="card" style="margin-bottom:12px"><div class="row"><h2 style="flex:1;margin:0">Сотрудники</h2><button class="btn pri" id="uAdd">+ Добавить сотрудника</button></div><br>
    ${grid([{t:'Имя',f:u=>esc(u.full_name)},{t:'Логин',f:u=>esc(u.login)},{t:'Роль',f:u=>`<span class="tag ${u.role==='admin'?'t-g':u.role==='rukovoditel'?'t-b':'t-n'}">${roleName(u.role)}</span>`},{t:'Статус',f:u=>u.active?'Активен':'<span class="red">Заблокирован</span>'},
@@ -882,6 +909,12 @@ R.set=async m=>{
   $('#myEd').onclick=()=>editAcc(S.me);
   $('#rUpd').onclick=async()=>{try{const r=await fn('kurs');toast(`Курс: ${rt(r.usd)} (${r.source})`);await ensureRate();render()}catch(e){toast(e.message,true)}};
   $('#rSave').onclick=async()=>{const v=num($('#rMan').value);if(!v)return toast('Введите курс',true);await q(sb.from('rates').upsert({day:today(),usd:v,source:"вручную"}));await ensureRate();toast('Сохранено');render()};
+  $('#eSave').onclick=async()=>{const v=num($('#eMan').value);if(!(v>1000))return toast('Введите курс евро в сумах, например 13 100',true);
+    if(!S.rate?.usd)return toast('Сначала нужен курс доллара',true);
+    await q(sb.from('rates').upsert(S.rate.day===today()?{day:today(),eur:v,eur_src:"вручную"}:{day:today(),usd:S.rate.usd,source:S.rate.source,eur:v,eur_src:"вручную"}));
+    await ensureRate();S.fresh=true;toast('Курс евро сохранён');render()};
+  $('#cSave')?.addEventListener('click',async()=>{const tr=num($('#cTr').value),cn=num($('#cCn').value);if(!(tr>=0)||!(cn>=0))return toast('Введите ставки карго',true);
+    await q(sb.from('settings').update({value:String(tr)}).eq('key','cargo_tr'));await q(sb.from('settings').update({value:String(cn)}).eq('key','cargo_cn'));S.fresh=true;toast(`Карго: Турция ${tr}$, Китай ${cn}$ за 1 кг`);render()});
   $('#zSave')?.addEventListener('click',async()=>{const v=Math.round(num($('#zM').value));if(v<1||v>24)return toast('Введите от 1 до 24 месяцев',true);await q(sb.from('settings').update({value:String(v)}).eq('key','stock_months'));toast(`Запас: ${v} мес.`);render()});
   if(admin()){
     $('#uAdd').onclick=()=>dialog("Новый сотрудник",`<div class="fg"><label class="f">Имя*<input id="u_n"></label><label class="f">Логин* (латиница)<input id="u_l" autocomplete="off"></label><label class="f">Пароль* (6+ символов)<input id="u_p" type="password" autocomplete="new-password"></label><label class="f">Роль<select id="u_r"><option value="xodim">Сотрудник</option><option value="rukovoditel">Руководитель</option><option value="admin">Администратор</option></select></label></div><p class="mut">Сотрудник будет входить с этим логином и паролем. Сообщите ему пароль сами.</p><p class="mut" style="font-size:12px"><b>Сотрудник</b> — продажи, оплаты, приход, клиенты. <b>Руководитель</b> — всё то же, плюс удаление ошибочных записей и настройка запаса. <b>Администратор</b> — всё, включая сотрудников и Telegram-бот.</p>`,
