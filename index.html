@@ -15,7 +15,7 @@
 }
 /* tungi rejim: Excel'ning qorong'i mavzusi kabi; tizim sozlamasiga ergashadi yoki tugma bilan tanlanadi */
 :root[data-theme=dark]{
-  --green:#3fae6a;--green-d:#8fd9a8;--green-l:#1e3a29;--blue:#5aa9ff;--red:#ff7a7f;--red-l:#4a2226;--amber:#f0a75c;--amber-l:#45351d;
+  --green:#3fae6a;--green-d:#8fd9a8;--green-l:#1e3a29;--blue:#5aa9ff;--red:#dc626d;--red-l:#4a2226;--amber:#d6a04a;--amber-l:#45351d;
   --bg:#1b1b1b;--card:#262626;--ink:#ececec;--ink2:#a8a8a8;--line:#383838;--line2:#4a4a4a;--hd:#2d2d2d;--sel:#233446;
   --nav:#222;--hov:#303030;--ctl:#2c2c2c;--ctlh:#363636;--tf:#2b2b2b;--tb:#1c2f47;--tn:#353535;--code:#333;--rnh:#2a3a4c;--bar2:#2f6b47;--bar:#3fae6a;--brand:#185c37;--brand-d:#124a2c;
   --sh:0 1.6px 3.6px rgba(0,0,0,.5),0 .3px .9px rgba(0,0,0,.4);color-scheme:dark}
@@ -75,7 +75,8 @@ label.f>input,label.f>select,label.f>textarea{color:var(--ink);font-size:14px}
 .kpi .l{font-size:13px;color:var(--ink2)}
 .kpi .v{font-size:24px;font-weight:600;margin-top:2px;white-space:nowrap}
 .kpi .s{font-size:12px;color:var(--ink2)}
-.kpi.red .v{color:var(--red)} .kpi.amb .v{color:var(--amber)} .kpi.grn .v{color:var(--green)}
+/* ko'rsatkich raqamlari oddiy matn rangida — Microsoft 365 uslubi */
+.kpi .v{color:var(--ink)}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px;margin-bottom:12px}
 /* Excel grid */
 .gridwrap{background:var(--card);border:1px solid var(--line2);border-radius:var(--r);overflow:auto;max-height:calc(100vh - 210px)}
