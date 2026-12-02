@@ -273,7 +273,9 @@ button.logo:focus-visible{outline:2px solid #fff;outline-offset:1px}
 .hfl select{min-height:32px}
 #hg td{white-space:nowrap}
 #hg td:last-child{white-space:normal;min-width:320px;max-width:none}
-#hg .gridwrap,#hg{max-height:560px}
+/* tarix ichki aylantirish oynasisiz — sahifa bilan birga pastga cho'ziladi */
+#hg{max-height:none!important;overflow-x:auto;overflow-y:visible}
+#hg th{position:static}
 </style>
 <script>try{const t=localStorage.getItem('sz_theme');if(t)document.documentElement.dataset.theme=t;else if(matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.dataset.theme='dark'}catch(e){}</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
