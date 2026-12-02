@@ -226,6 +226,9 @@ table.xs{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
 .xs .xdel{border:0;background:none;color:var(--ink2);font-size:17px;line-height:1;cursor:pointer;width:28px;height:26px;padding:0;min-height:0}
 .xs .xdel:hover{color:var(--red)}
 .xfoot{display:flex;gap:16px;flex-wrap:wrap;justify-content:flex-end;padding:6px 10px;border:1px solid var(--line2);border-top:0;background:var(--hd);border-radius:0 0 var(--r) var(--r);font-size:13px}
+.orl tr.band td{cursor:pointer}
+.orl .obtn{margin-left:10px;min-height:0;padding:1px 10px;font-weight:400}
+.orl tbody tr.click{cursor:pointer}
 .drop{display:flex;flex-direction:column;align-items:center;gap:6px;padding:34px 16px;border:2px dashed var(--line2);border-radius:8px;cursor:pointer;text-align:center;color:var(--ink2);background:var(--bg)}
 .drop:hover,.drop.on,.drop:focus-visible{border-color:var(--green);color:var(--green-d);background:var(--green-l);outline:none}
 .drop b{color:var(--ink)}
@@ -1200,18 +1203,48 @@ function importParts(){
 
 R.orders=async m=>{
   const[,orders]=await Promise.all([loadAll(),q(sb.from('orders').select('*,suppliers(name),order_items(qty,cost_usd,part_id)').order('order_date',{ascending:false}).order('id',{ascending:false}).limit(300))]);
-  const st={zakaz:['Заказано','t-b'],yolda:['В пути','t-a'],keldi:['Получено','t-g'],bekor:['Отменён','t-n']};
-  const cols=[{t:'№',f:o=>o.id,v:o=>o.id},{t:'Дата',f:o=>dt(o.order_date),v:o=>o.order_date},{t:'Поставщик',f:o=>esc(o.suppliers?.name||''),v:o=>o.suppliers?.name||''},
-   {t:'Статус',f:o=>`<span class="tag ${st[o.status][1]}">${st[o.status][0]}</span>`,v:o=>o.status},{t:'Штук',n:1,f:o=>o.order_items.reduce((a,i)=>a+i.qty,0)},
-   {t:'Сумма $',hm:1,n:1,f:o=>usd(o.order_items.reduce((a,i)=>a+i.qty*(Number(i.cost_usd)||0),0)),v:o=>o.order_items.reduce((a,i)=>a+i.qty*(Number(i.cost_usd)||0),0)},
-   {t:'Получено',hm:1,f:o=>dt(o.arrive_date)},{t:'Примечание',hm:1,f:o=>esc(o.note||'')}];
-  m.innerHTML=`<h1>Заказы / Приход</h1><div class="cmd"><button class="btn pri" id="newO">+ Новый заказ</button><button class="btn" id="impO" data-keep>Загрузить из Excel</button><button class="btn" id="expO" data-keep title="Заказы, как на этой странице, и их состав">Выгрузить в Excel</button><span class="mut">Откройте заказ и нажмите «Получено» — запчасти попадут на склад.</span></div>${grid(cols,orders,{rowAttr:o=>`class="click" data-o="${o.id}"`,empty:'Заказов пока нет'})}`;
-  m.querySelectorAll('[data-o]').forEach(tr=>tr.onclick=()=>openOrder(Number(tr.dataset.o)));$('#newO').onclick=()=>newOrder();$('#impO').onclick=()=>importOrderDlg();$('#expO').onclick=async()=>{try{busy(1);const ST={zakaz:'Заказано',yolda:'В пути',keldi:'Получено',bekor:'Отменён'};
+  const ST={zakaz:'Заказано',yolda:'В пути',keldi:'Получено',bekor:'Отменён'};
+  /* zakazlar: har bir zakaz — sarlavha qatori, ichida zapchastlar «Запчасти» bo'limidagi ustunlar bilan */
+  const f=S.of||(S.of={st:'open',s:'',closed:new Set()});
+  let hideCodes=false;try{hideCodes=localStorage.getItem('sz_ocodes')==='1'}catch(e){}
+  const phone=isPhone();
+  const C=[{og:1,t:'Manufacturing Code',c:'ocd',f:p=>esc(codeList(p?.mfg_code)[0]||'')},{og:1,t:'Part Code',c:'ocd',f:p=>esc(codeList(p?.code)[0]||'')},
+   {og:1,t:'Tanımlama',c:'nm l2',f:p=>esc(p?.name_tr||'')},{og:1,t:'Description',c:'nm l2',f:p=>esc(p?.name_en||'')},
+   {hm:1,t:'Модель',f:p=>esc(p?.product||'')},{hm:1,t:'Группа',f:p=>esc(p?grpName(p.grp):'')},
+   {t:'Наименование',c:'nm',f:p=>`<b>${esc(p?.name||'')}</b>${p?.code?`<small class="mo">${esc(codeList(p.code)[0])}</small>`:''}`},
+   {hm:1,n:1,t:'Остаток',f:p=>p?.qty??''},{hm:1,n:1,t:'В пути',f:p=>p?.on_way||''},{n:1,t:'Заказано',f:(p,i)=>i.qty},
+   {hm:1,n:1,t:'Себест. $',f:(p,i)=>usd(i.cost_usd)},{n:1,t:'Сумма $',f:(p,i)=>usd(i.qty*(Number(i.cost_usd)||0))}];
+  const gsort=(a,b)=>String(a||'я').localeCompare(String(b||'я'),'ru',{numeric:true});
+  m.innerHTML=`<h1>Заказы / Приход</h1><div class="cmd"><button class="btn pri" id="newO">+ Новый заказ</button><button class="btn" id="impO" data-keep>Загрузить из Excel</button><button class="btn" id="expO" data-keep title="Заказы, как на этой странице, и их состав">Выгрузить в Excel</button><span class="sp"></span>
+   <input type="search" id="os" placeholder="Поиск: заказ, поставщик, запчасть" value="${esc(f.s)}"><select id="ost"><option value="open">Открытые (заказано, в пути)</option><option value="all">Все заказы</option><option value="keldi">Получено</option><option value="bekor">Отменённые</option></select>
+   ${phone?'':`<button class="btn" id="ocodes">${hideCodes?'Показать коды':'Скрыть коды'}</button>`}</div>
+   <p class="mut" style="margin:0 0 8px;font-size:12px">Нажмите на заказ, чтобы открыть его. «Получено» в заказе — запчасти попадут на склад.</p><div class="gridwrap" id="og"></div>`;
+  $('#ost').value=f.st;
+  const draw=()=>{const cols=C.filter(c=>!(hideCodes&&c.og)&&!(phone&&(c.hm||c.og))),n=cols.length;const s=f.s.toLowerCase().trim();
+    const vis=orders.filter(o=>f.st==='all'?true:f.st==='open'?(o.status==='zakaz'||o.status==='yolda'):o.status===f.st);
+    let h='',tq=0,ts=0,cnt=0;
+    for(const o of vis){const head=[`№${o.id}`,String(o.id),o.suppliers?.name,o.note,ST[o.status]].join(' ').toLowerCase();
+      let items=o.order_items.map(i=>({...i,p:partById(i.part_id)}));
+      if(s&&!head.includes(s)){items=items.filter(i=>[i.p?.name,i.p?.name_en,i.p?.name_tr,i.p?.code,i.p?.mfg_code].join(' ').toLowerCase().includes(s));if(!items.length)continue}
+      items.sort((a,b)=>gsort(a.p?.grp,b.p?.grp)||String(a.p?.name||'').localeCompare(String(b.p?.name||''),'ru'));
+      const q=o.order_items.reduce((a,i)=>a+i.qty,0),sm=o.order_items.reduce((a,i)=>a+i.qty*(Number(i.cost_usd)||0),0);tq+=q;ts+=sm;cnt++;
+      const on=!f.closed.has(o.id);
+      h+=`<tr class="band" data-ob="${o.id}"><td class="rn">${on?'▾':'▸'}</td><td colspan="${n}"><b>Заказ №${o.id}</b> · ${esc(o.suppliers?.name||'')} · ${dt(o.order_date)} · ${ST[o.status]||''} · ${o.order_items.length} ${plural(o.order_items.length,'позиция','позиции','позиций')} · ${q} шт.${sm?` · ${usd(sm)}`:''}${o.arrive_date?` · получено ${dt(o.arrive_date)}`:''}${o.note?` · ${esc(o.note)}`:''}<button type="button" class="btn sm obtn" data-open="${o.id}">Открыть</button></td></tr>`;
+      if(on)h+=items.map((i,k)=>`<tr class="click" data-o="${o.id}"><td class="rn">${k+1}</td>${cols.map(c=>`<td class="${c.n?'n':''}${c.c?' '+c.c:''}">${c.f(i.p,i)}</td>`).join('')}</tr>`).join('')}
+    $('#og').innerHTML=`<table class="grid pt orl"><thead><tr><th class="rn"></th>${cols.map(c=>`<th class="${c.n?'n':''}">${c.t}</th>`).join('')}</tr></thead><tbody>${h||`<tr><td colspan="${n+1}" class="empty">${orders.length?(f.st==='open'?'Открытых заказов нет — выберите «Все заказы»':'Ничего не найдено'):'Заказов пока нет'}</td></tr>`}</tbody>
+      ${cnt?`<tfoot><tr><td class="rn"></td>${cols.map(c=>`<td class="${c.n?'n':''}">${c.t==='Наименование'?`Заказов: ${cnt}`:c.t==='Заказано'?tq:c.t==='Сумма $'?usd(ts):''}</td>`).join('')}</tr></tfoot>`:''}</table>`};
+  $('#og').onclick=e=>{const b=e.target.closest('[data-open]');if(b)return openOrder(Number(b.dataset.open));
+    const band=e.target.closest('tr.band');if(band){const id=Number(band.dataset.ob);f.closed.has(id)?f.closed.delete(id):f.closed.add(id);draw();return}
+    const tr=e.target.closest('tr[data-o]');if(tr)openOrder(Number(tr.dataset.o))};
+  $('#os').oninput=e=>{f.s=e.target.value;draw()};$('#ost').onchange=e=>{f.st=e.target.value;draw()};
+  const oc=$('#ocodes');if(oc)oc.onclick=()=>{hideCodes=!hideCodes;try{localStorage.setItem('sz_ocodes',hideCodes?'1':'0')}catch(e){}oc.textContent=hideCodes?'Показать коды':'Скрыть коды';draw()};
+  draw();
+  $('#newO').onclick=()=>newOrder();$('#impO').onclick=()=>importOrderDlg();$('#expO').onclick=async()=>{try{busy(1);const ST={zakaz:'Заказано',yolda:'В пути',keldi:'Получено',bekor:'Отменён'};
     const sum=o=>Math.round(o.order_items.reduce((a,i)=>a+i.qty*(Number(i.cost_usd)||0),0)*100)/100;
-    const lines=[];for(const o of orders)for(const i of o.order_items){const p=partById(i.part_id);lines.push([o.id,o.order_date,o.suppliers?.name||'',ST[o.status]||'',grpName(p?.grp),codeList(p?.code)[0]||'',codeList(p?.mfg_code)[0]||'',p?.name||'',i.qty,i.cost_usd==null?'':Number(i.cost_usd),Math.round(i.qty*(Number(i.cost_usd)||0)*100)/100])}
+    const lines=[];for(const o of orders)for(const i of o.order_items){const p=partById(i.part_id);lines.push([o.id,o.order_date,o.suppliers?.name||'',ST[o.status]||'',codeList(p?.mfg_code)[0]||'',codeList(p?.code)[0]||'',p?.name_tr||'',p?.name_en||'',p?.product||'',grpName(p?.grp),p?.name||'',p?.qty??'',p?.on_way||'',i.qty,i.cost_usd==null?'':Number(i.cost_usd),Math.round(i.qty*(Number(i.cost_usd)||0)*100)/100])}
     /* sahifadagi zakazlar ro'yxati va har bir zakaz tarkibi — ikki varaq */
     await writeXlsx(`Заказы_${today()}.xlsx`,[{name:'Заказы',head:['№','Дата','Поставщик','Статус','Штук','Сумма $','Получено','Примечание'],rows:orders.map(o=>[o.id,o.order_date,o.suppliers?.name||'',ST[o.status]||'',o.order_items.reduce((a,i)=>a+i.qty,0),sum(o),o.arrive_date||'',o.note||''])},
-      {name:'Состав заказов',head:['№ заказа','Дата','Поставщик','Статус','Группа','Part Code','Manufacturing Code','Наименование','Кол-во','Себест. $','Сумма $'],rows:lines}])}
+      {name:'Состав заказов',head:['№ заказа','Дата','Поставщик','Статус','Manufacturing Code','Part Code','Tanımlama','Description','Модель','Группа','Наименование','Остаток','В пути','Заказано','Себест. $','Сумма $'],rows:lines}])}
     catch(e){toast('Не удалось выгрузить: '+(e.message||e),true)}finally{busy(-1)}};
   /* Excel faylini sahifaning istalgan joyiga sudrab tashlash ham mumkin */
   m.ondragover=e=>{if([...(e.dataTransfer?.types||[])].includes('Files'))e.preventDefault()};m.ondrop=e=>{const fl=e.dataTransfer?.files?.[0];if(!fl)return;e.preventDefault();orderFromFile(fl)};
