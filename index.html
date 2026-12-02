@@ -1166,13 +1166,13 @@ async function historyCard(box){
   const users=(S.users||[]);let opened=false,loaded=false;
   box.innerHTML=`<div class="card hcard" style="margin-bottom:12px"><button class="hhead" id="hTog" aria-expanded="false" aria-controls="hBody"><span class="hch">▸</span><h2>История</h2><span class="mut" style="font-size:12px">кто, когда и что сделал в программе</span></button>
    <div id="hBody" hidden>
-   <div class="row hfl"><select id="hPer" aria-label="Период"><option value="today">Сегодня</option><option value="yday">Вчера</option><option value="7">7 дней</option><option value="30">30 дней</option><option value="365">Год</option><option value="0">Всё время</option><option value="pick">Выбрать даты…</option></select>
-    <span id="hDates" class="hdates" hidden><label>с <input type="date" id="hFrom"></label><label>по <input type="date" id="hTo"></label></span>
+   <div class="row hfl"><select id="hPer" aria-label="Период"><option value="today">Сегодня</option><option value="yday">Вчера</option><option value="7">7 дней</option><option value="30">30 дней</option><option value="0">Всё время</option><option value="pick" hidden>Свои даты</option></select>
+    <span id="hDates" class="hdates"><label>с <input type="date" id="hFrom"></label><label>по <input type="date" id="hTo"></label></span>
     <select id="hUser" aria-label="Сотрудник"><option value="">Все сотрудники</option>${users.map(u=>`<option value="${u.id}">${esc(u.full_name)}</option>`).join('')}<option value="sys">Система (бот, авто-курс)</option></select>
     <select id="hSec" aria-label="Раздел"><option value="">Все разделы</option>${[...new Set(Object.values(H_SEC))].map(x=>`<option>${x}</option>`).join('')}</select>
     <input type="search" id="hS" placeholder="Поиск: клиент, запчасть, сумма…" style="flex:1;min-width:180px"><button class="btn" id="hExp">Выгрузить в Excel</button></div>
    <div id="hList" style="margin-top:10px"></div></div></div>`;
-  $('#hPer').value=f.per;$('#hUser').value=f.user;$('#hSec').value=f.sec;$('#hS').value=f.s;$('#hFrom').value=f.from||today();$('#hTo').value=f.to||today();$('#hDates').hidden=f.per!=='pick';
+  $('#hPer').value=f.per;$('#hUser').value=f.user;$('#hSec').value=f.sec;$('#hS').value=f.s;if(f.per==='365')f.per='7';
   let groups=[],shown=[],more=false;
   /* kun chegaralari Toshkent vaqti bo'yicha */
   const dayStart=d=>`${d}T00:00:00+05:00`,addDay=(d,n)=>ld(new Date(d+'T12:00:00+05:00').getTime()+n*864e5);
@@ -1200,8 +1200,12 @@ async function historyCard(box){
     tr.after(d);tr.setAttribute('aria-expanded','true');tr.querySelector('.hcar').textContent='▾'});
   const toggle=()=>{opened=!opened;$('#hBody').hidden=!opened;$('#hTog').setAttribute('aria-expanded',String(opened));$('#hTog .hch').textContent=opened?'▾':'▸';if(opened&&!loaded)load().catch(()=>{$('#hList').innerHTML='<div class="empty">Не удалось загрузить историю</div>'})};
   $('#hTog').onclick=toggle;
-  $('#hPer').onchange=e=>{f.per=e.target.value;f.lim=500;$('#hDates').hidden=f.per!=='pick';load()};
-  $('#hFrom').onchange=$('#hTo').onchange=()=>{f.from=$('#hFrom').value;f.to=$('#hTo').value;if(f.per==='pick'){f.lim=500;load()}};
+  /* kalendarlar doim ko'rinadi: tayyor davr tanlansa sanalar o'zi qo'yiladi, sana qo'lda o'zgarsa — «Свои даты» */
+  const fillDates=()=>{if(f.per==='pick'){$('#hFrom').value=f.from||today();$('#hTo').value=f.to||today();return}const t=today();
+    const back={today:0,yday:1,'7':6,'30':29}[f.per];if(back==null){$('#hFrom').value='';$('#hTo').value='';return}
+    $('#hFrom').value=addDay(t,-back);$('#hTo').value=f.per==='yday'?addDay(t,-1):t};fillDates();
+  $('#hPer').onchange=e=>{f.per=e.target.value;f.lim=500;fillDates();load()};
+  $('#hFrom').onchange=$('#hTo').onchange=()=>{f.from=$('#hFrom').value||today();f.to=$('#hTo').value||f.from;f.per='pick';$('#hPer').value='pick';fillDates();f.lim=500;load()};
   $('#hUser').onchange=e=>{f.user=e.target.value;f.lim=500;load()};
   $('#hSec').onchange=e=>{f.sec=e.target.value;draw()};$('#hS').oninput=e=>{f.s=e.target.value;draw()};
   $('#hExp').onclick=()=>exportXlsx('История',[{t:'Время',v:g=>new Date(g.at).toLocaleString('ru-RU',{timeZone:'Asia/Tashkent'})},{t:'Сотрудник',v:g=>g.user},{t:'Раздел',v:g=>g.sec},{t:'Действие',v:g=>H_OP[g.op]||''},{t:'Что сделано',v:g=>g.text}],shown);
