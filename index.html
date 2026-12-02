@@ -1206,21 +1206,25 @@ R.orders=async m=>{
   const ST={zakaz:'Заказано',yolda:'В пути',keldi:'Получено',bekor:'Отменён'};
   /* zakazlar: har bir zakaz — sarlavha qatori, ichida zapchastlar «Запчасти» bo'limidagi ustunlar bilan */
   const f=S.of||(S.of={st:'open',s:'',closed:new Set()});
-  let hideCodes=false;try{hideCodes=localStorage.getItem('sz_ocodes')==='1'}catch(e){}
+  /* «Запчасти»dagidek: ustunlar ustida «−/+» — kodlar va tarjimalar (1), narxlar (2) yashiriladi */
+  const ogH={1:false,2:false};try{ogH[1]=localStorage.getItem('sz_oog1')==='1';ogH[2]=localStorage.getItem('sz_oog2')==='1'}catch(e){}
+  const OGT={1:['Коды и переводы','Скрыть коды и переводы','Показать коды и переводы'],2:['Цены','Скрыть цены','Показать цены']};
   const phone=isPhone();
   const C=[{og:1,t:'Manufacturing Code',c:'ocd',f:p=>esc(codeList(p?.mfg_code)[0]||'')},{og:1,t:'Part Code',c:'ocd',f:p=>esc(codeList(p?.code)[0]||'')},
    {og:1,t:'Tanımlama',c:'nm l2',f:p=>esc(p?.name_tr||'')},{og:1,t:'Description',c:'nm l2',f:p=>esc(p?.name_en||'')},
    {hm:1,t:'Модель',f:p=>esc(p?.product||'')},{hm:1,t:'Группа',f:p=>esc(p?grpName(p.grp):'')},
    {t:'Наименование',c:'nm',f:p=>`<b>${esc(p?.name||'')}</b>${p?.code?`<small class="mo">${esc(codeList(p.code)[0])}</small>`:''}`},
    {hm:1,n:1,t:'Остаток',f:p=>p?.qty??''},{hm:1,n:1,t:'В пути',f:p=>p?.on_way||''},{n:1,t:'Заказано',f:(p,i)=>i.qty},
-   {hm:1,n:1,t:'Себест. $',f:(p,i)=>usd(i.cost_usd)},{n:1,t:'Сумма $',f:(p,i)=>usd(i.qty*(Number(i.cost_usd)||0))}];
+   {og:2,hm:1,n:1,t:'Себест. $',f:(p,i)=>usd(i.cost_usd)},{og:2,n:1,t:'Сумма $',f:(p,i)=>usd(i.qty*(Number(i.cost_usd)||0))}];
   const gsort=(a,b)=>String(a||'я').localeCompare(String(b||'я'),'ru',{numeric:true});
   m.innerHTML=`<h1>Заказы / Приход</h1><div class="cmd"><button class="btn pri" id="newO">+ Новый заказ</button><button class="btn" id="impO" data-keep>Загрузить из Excel</button><button class="btn" id="expO" data-keep title="Заказы, как на этой странице, и их состав">Выгрузить в Excel</button><span class="sp"></span>
    <input type="search" id="os" placeholder="Поиск: заказ, поставщик, запчасть" value="${esc(f.s)}"><select id="ost"><option value="open">Открытые (заказано, в пути)</option><option value="all">Все заказы</option><option value="keldi">Получено</option><option value="bekor">Отменённые</option></select>
-   ${phone?'':`<button class="btn" id="ocodes">${hideCodes?'Показать коды':'Скрыть коды'}</button>`}</div>
+</div>
    <p class="mut" style="margin:0 0 8px;font-size:12px">Нажмите на заказ, чтобы открыть его. «Получено» в заказе — запчасти попадут на склад.</p><div class="gridwrap" id="og"></div>`;
   $('#ost').value=f.st;
-  const draw=()=>{const cols=C.filter(c=>!(hideCodes&&c.og)&&!(phone&&(c.hm||c.og))),n=cols.length;const s=f.s.toLowerCase().trim();
+  const draw=()=>{const cols=[],seen={};
+    for(const c of C){if(phone&&(c.hm||(c.og===1)))continue;if(!phone&&c.og&&ogH[c.og]){if(!seen[c.og]){seen[c.og]=1;cols.push({ph:1,og:c.og,t:'',f:()=>''})}}else cols.push(c)}
+    const n=cols.length;const s=f.s.toLowerCase().trim();
     const vis=orders.filter(o=>f.st==='all'?true:f.st==='open'?(o.status==='zakaz'||o.status==='yolda'):o.status===f.st);
     let h='',tq=0,ts=0,cnt=0;
     for(const o of vis){const head=[`№${o.id}`,String(o.id),o.suppliers?.name,o.note,ST[o.status]].join(' ').toLowerCase();
@@ -1230,14 +1234,19 @@ R.orders=async m=>{
       const q=o.order_items.reduce((a,i)=>a+i.qty,0),sm=o.order_items.reduce((a,i)=>a+i.qty*(Number(i.cost_usd)||0),0);tq+=q;ts+=sm;cnt++;
       const on=!f.closed.has(o.id);
       h+=`<tr class="band" data-ob="${o.id}"><td class="rn">${on?'▾':'▸'}</td><td colspan="${n}"><b>Заказ №${o.id}</b> · ${esc(o.suppliers?.name||'')} · ${dt(o.order_date)} · ${ST[o.status]||''} · ${o.order_items.length} ${plural(o.order_items.length,'позиция','позиции','позиций')} · ${q} шт.${sm?` · ${usd(sm)}`:''}${o.arrive_date?` · получено ${dt(o.arrive_date)}`:''}${o.note?` · ${esc(o.note)}`:''}<button type="button" class="btn sm obtn" data-open="${o.id}">Открыть</button></td></tr>`;
-      if(on)h+=items.map((i,k)=>`<tr class="click" data-o="${o.id}"><td class="rn">${k+1}</td>${cols.map(c=>`<td class="${c.n?'n':''}${c.c?' '+c.c:''}">${c.f(i.p,i)}</td>`).join('')}</tr>`).join('')}
-    $('#og').innerHTML=`<table class="grid pt orl"><thead><tr><th class="rn"></th>${cols.map(c=>`<th class="${c.n?'n':''}">${c.t}</th>`).join('')}</tr></thead><tbody>${h||`<tr><td colspan="${n+1}" class="empty">${orders.length?(f.st==='open'?'Открытых заказов нет — выберите «Все заказы»':'Ничего не найдено'):'Заказов пока нет'}</td></tr>`}</tbody>
-      ${cnt?`<tfoot><tr><td class="rn"></td>${cols.map(c=>`<td class="${c.n?'n':''}">${c.t==='Наименование'?`Заказов: ${cnt}`:c.t==='Заказано'?tq:c.t==='Сумма $'?usd(ts):''}</td>`).join('')}</tr></tfoot>`:''}</table>`};
-  $('#og').onclick=e=>{const b=e.target.closest('[data-open]');if(b)return openOrder(Number(b.dataset.open));
+      if(on)h+=items.map((i,k)=>`<tr class="click" data-o="${o.id}"><td class="rn">${k+1}</td>${cols.map(c=>`<td class="${c.n?'n':''}${c.c?' '+c.c:''}${c.ph?' ph':''}">${c.f(i.p,i)}</td>`).join('')}</tr>`).join('')}
+    let og='<tr class="og"><th class="rn"></th>';
+    if(!phone)for(let a=0;a<cols.length;){const g=cols[a].og||0;let b=a;while(b<cols.length&&(cols[b].og||0)===g)b++;
+      og+=!g?`<th colspan="${b-a}"></th>`:ogH[g]?`<th class="ogc" colspan="${b-a}"><button type="button" class="ogb" data-og="${g}" title="${OGT[g][2]}">+</button></th>`
+        :`<th colspan="${b-a}" class="ogc"><span class="ogl"></span><span class="ogt">${OGT[g][0]}</span><button type="button" class="ogb" data-og="${g}" title="${OGT[g][1]}">−</button></th>`;a=b}
+    og+='</tr>';
+    $('#og').innerHTML=`<table class="grid pt orl"><thead>${phone?'':og}<tr class="hd"><th class="rn"></th>${cols.map(c=>`<th class="${c.n?'n':''}${c.ph?' ph':''}">${c.t}</th>`).join('')}</tr></thead><tbody>${h||`<tr><td colspan="${n+1}" class="empty">${orders.length?(f.st==='open'?'Открытых заказов нет — выберите «Все заказы»':'Ничего не найдено'):'Заказов пока нет'}</td></tr>`}</tbody>
+      ${cnt?`<tfoot><tr><td class="rn"></td>${cols.map(c=>`<td class="${c.n?'n':''}${c.ph?' ph':''}">${c.t==='Наименование'?`Заказов: ${cnt}`:c.t==='Заказано'?tq:c.t==='Сумма $'?usd(ts):''}</td>`).join('')}</tr></tfoot>`:''}</table>`};
+  $('#og').onclick=e=>{const g=e.target.closest('[data-og]');if(g){const k=Number(g.dataset.og);ogH[k]=!ogH[k];try{localStorage.setItem('sz_oog'+k,ogH[k]?'1':'0')}catch(_){}draw();return}
+    const b=e.target.closest('[data-open]');if(b)return openOrder(Number(b.dataset.open));
     const band=e.target.closest('tr.band');if(band){const id=Number(band.dataset.ob);f.closed.has(id)?f.closed.delete(id):f.closed.add(id);draw();return}
     const tr=e.target.closest('tr[data-o]');if(tr)openOrder(Number(tr.dataset.o))};
   $('#os').oninput=e=>{f.s=e.target.value;draw()};$('#ost').onchange=e=>{f.st=e.target.value;draw()};
-  const oc=$('#ocodes');if(oc)oc.onclick=()=>{hideCodes=!hideCodes;try{localStorage.setItem('sz_ocodes',hideCodes?'1':'0')}catch(e){}oc.textContent=hideCodes?'Показать коды':'Скрыть коды';draw()};
   draw();
   $('#newO').onclick=()=>newOrder();$('#impO').onclick=()=>importOrderDlg();$('#expO').onclick=async()=>{try{busy(1);const ST={zakaz:'Заказано',yolda:'В пути',keldi:'Получено',bekor:'Отменён'};
     const sum=o=>Math.round(o.order_items.reduce((a,i)=>a+i.qty*(Number(i.cost_usd)||0),0)*100)/100;
