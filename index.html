@@ -275,6 +275,8 @@ button.logo:focus-visible{outline:2px solid #fff;outline-offset:1px}
 #shell.navb nav a.on::before,#shell.navb nav a.on+a::before{display:none}
 #shell.navb.navc nav{display:none}
 #shell.navb .menu-btn{display:none!important}
+/* telefon/planshetda menyuni ochadigan bitta tugma — ☰; «З» belgisi ikkinchi tugma bo'lib turmasin */
+@media(max-width:820px){#shell:not(.navb) .suite .logo{display:none}}
 .navopt{display:flex;gap:10px;flex-wrap:wrap}
 .navopt label{flex:1 1 200px;display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line2);border-radius:var(--r);padding:10px 12px;cursor:pointer}
 .navopt label:has(input:checked){border-color:var(--green);background:var(--green-l)}
