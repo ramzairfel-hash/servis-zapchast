@@ -472,19 +472,19 @@ R.parts=async m=>{
    {k:'code',og:1,t:'Part Code',w:140,f:p=>codeCell(p.code),v:p=>p.code||''},
    {k:'tr',og:1,t:'Tanımlama',c:'nm l2',f:p=>esc(p.name_tr||''),v:p=>p.name_tr||''},
    {k:'en',og:1,t:'Description',c:'nm l2',f:p=>esc(p.name_en||''),v:p=>p.name_en||''},
-   /* og:2 — narx guruhi (+/−): EUR joriy/yangi, USD, vazn, kargo, Себест. Turkiya: EUR kiritiladi, USD o'zi hisoblanadi; Xitoy: USD to'g'ridan-to'g'ri kiritiladi */
-   {k:'eurc',og:2,t:'Цена EUR (Текущ)',n:1,ed:p=>p.cargo_kind!=='cn',f:p=>p.cargo_kind==='cn'?'<span class="mut">—</span>':`<input data-id="${p.id}" data-k="price_eur_cur" value="${p.price_eur_cur??''}" inputmode="decimal" aria-label="Цена EUR текущая">`,v:p=>p.price_eur_cur==null?'':Number(p.price_eur_cur)},
-   {k:'eurn',og:2,t:'Цена EUR (Новая)',n:1,ed:p=>p.cargo_kind!=='cn',f:p=>p.cargo_kind==='cn'?'<span class="mut">—</span>':`<input data-id="${p.id}" data-k="price_eur_new" value="${p.price_eur_new??''}" inputmode="decimal" aria-label="Цена EUR новая">`,v:p=>p.price_eur_new==null?'':Number(p.price_eur_new)},
-   {k:'usd',og:2,t:'Цена USD',n:1,ed:p=>p.cargo_kind==='cn',f:p=>p.cargo_kind==='cn'?`<input data-id="${p.id}" data-k="price_usd" value="${p.price_usd??''}" inputmode="decimal" aria-label="Цена USD">`:(p.usd_price!=null?`<span title="${Number(p.price_eur_new)>0?'Новая':'Текущ'} цена EUR × ${Number(p.eur_usd||0).toFixed(4)}">${usd(p.usd_price)}</span>`:''),v:p=>p.usd_price==null?'':Number(p.usd_price)},
-   {k:'w',og:2,t:'Вес, г',n:1,ed:1,f:p=>`<input data-id="${p.id}" data-k="weight_g" value="${p.weight_g??''}" inputmode="decimal" aria-label="Вес, г">`,v:p=>p.weight_g==null?'':Number(p.weight_g)},
-   {k:'cargo',og:2,t:'Карго $',n:1,f:p=>p.cargo_usd!=null?`<span title="${(Number(p.weight_g)/1000).toLocaleString('ru-RU')} кг × ${Number(p.cargo_rate)}$ (${p.cargo_kind==='cn'?'Китай':'Турция'})">${usd(p.cargo_usd)}</span>`:'',v:p=>p.cargo_usd==null?'':Number(p.cargo_usd)},
-   {k:'sebest',og:2,t:'Себест $',n:1,f:p=>p.sebest_usd!=null?`<b>${usd(p.sebest_usd)}</b>`:'',v:p=>p.sebest_usd==null?'':Number(p.sebest_usd)},
    {k:'prod',t:'Модель',f:p=>esc(p.product||''),v:p=>p.product||''},
    {k:'grp',t:'Группа',f:p=>esc(p.grp?gname(p.grp):''),v:p=>p.grp||''},
    {k:'name',t:'Наименование',c:'nm',f:p=>`<b>${esc(p.name)}</b>`,v:p=>p.name},
    {k:'qty',t:'Остаток',n:1,f:p=>p.qty,v:p=>p.qty},
    {k:'way',t:'В пути',n:1,f:p=>p.on_way||'',v:p=>p.on_way},
    {k:'ord',t:'Заказать',n:1,f:p=>p.to_order>0?`<span class="tag t-r">+${p.to_order}</span>`:'',v:p=>p.to_order},
+   /* og:2 — narx guruhi (+/−), «Цена, сум» yonida: EUR joriy/yangi, USD, vazn, kargo, Себест. Turkiya: EUR kiritiladi, USD o'zi hisoblanadi; Xitoy: USD to'g'ridan-to'g'ri kiritiladi */
+   {k:'eurc',og:2,t:'Цена EUR (Текущ)',n:1,ed:p=>p.cargo_kind!=='cn',f:p=>p.cargo_kind==='cn'?'<span class="mut">—</span>':`<input data-id="${p.id}" data-k="price_eur_cur" value="${p.price_eur_cur??''}" inputmode="decimal" aria-label="Цена EUR текущая">`,v:p=>p.price_eur_cur==null?'':Number(p.price_eur_cur)},
+   {k:'eurn',og:2,t:'Цена EUR (Новая)',n:1,ed:p=>p.cargo_kind!=='cn',f:p=>p.cargo_kind==='cn'?'<span class="mut">—</span>':`<input data-id="${p.id}" data-k="price_eur_new" value="${p.price_eur_new??''}" inputmode="decimal" aria-label="Цена EUR новая">`,v:p=>p.price_eur_new==null?'':Number(p.price_eur_new)},
+   {k:'usd',og:2,t:'Цена USD',n:1,ed:p=>p.cargo_kind==='cn',f:p=>p.cargo_kind==='cn'?`<input data-id="${p.id}" data-k="price_usd" value="${p.price_usd??''}" inputmode="decimal" aria-label="Цена USD">`:(p.usd_price!=null?`<span title="${Number(p.price_eur_new)>0?'Новая':'Текущ'} цена EUR × ${Number(p.eur_usd||0).toFixed(4)}">${usd(p.usd_price)}</span>`:''),v:p=>p.usd_price==null?'':Number(p.usd_price)},
+   {k:'w',og:2,t:'Вес, г',n:1,ed:1,f:p=>`<input data-id="${p.id}" data-k="weight_g" value="${p.weight_g??''}" inputmode="decimal" aria-label="Вес, г">`,v:p=>p.weight_g==null?'':Number(p.weight_g)},
+   {k:'cargo',og:2,t:'Карго $',n:1,f:p=>p.cargo_usd!=null?`<span title="${(Number(p.weight_g)/1000).toLocaleString('ru-RU')} кг × ${Number(p.cargo_rate)}$ (${p.cargo_kind==='cn'?'Китай':'Турция'})">${usd(p.cargo_usd)}</span>`:'',v:p=>p.cargo_usd==null?'':Number(p.cargo_usd)},
+   {k:'sebest',og:2,t:'Себест $',n:1,f:p=>p.sebest_usd!=null?`<b>${usd(p.sebest_usd)}</b>`:'',v:p=>p.sebest_usd==null?'':Number(p.sebest_usd)},
    {k:'price',t:'Цена, сум',n:1,ed:1,f:p=>`<input data-id="${p.id}" data-k="price_uzs" value="${som(p.price_uzs)}" inputmode="numeric" aria-label="Цена">`,v:p=>Number(p.price_uzs)},
    {t:'Карго (страна)',h:1,v:p=>p.cargo_kind==='cn'?'Китай':'Турция'},
    {t:'Расход/мес',h:1,n:1,v:p=>Number(p.avg_month)},
@@ -519,7 +519,7 @@ R.parts=async m=>{
     const bands=st.i==null&&!s;let html='',n=0,last=null;
     let og='<tr class="og"><th class="rn"></th>';for(let i=0;i<cols.length;){const g=cols[i].og||0;let j=i;while(j<cols.length&&(cols[j].og||0)===g)j++;
       og+=!g?`<th colspan="${j-i}"></th>`:ogH[g]?`<th class="ogc" colspan="${j-i}"><button class="ogb" data-og="${g}" title="${OGT[g][1]}">+</button></th>`
-        :`<th colspan="${j-i}" class="ogc${g===2?' ogf':''}"><span class="ogl"></span><span class="ogt">${g===2?'Цены':'Коды и переводы'}</span><button class="ogb" data-og="${g}" title="${OGT[g][0]}">−</button></th>`;i=j}
+        :`<th colspan="${j-i}" class="ogc"><span class="ogl"></span><span class="ogt">${g===2?'Цены':'Коды и переводы'}</span><button class="ogb" data-og="${g}" title="${OGT[g][0]}">−</button></th>`;i=j}
     og+='</tr>';
     const head=og+`<tr class="hd"><th class="rn"></th>${cols.map((c,i)=>`<th class="${c.n?'n':''}${c.ph?' ph':''}"${c.v?` data-i="${i}"`:''}${c.w?` style="width:${c.w}px"`:''}>${c.t}${st.i===i?(st.d>0?' ▲':' ▼'):''}</th>`).join('')}</tr>`;
     for(const p of rows){
