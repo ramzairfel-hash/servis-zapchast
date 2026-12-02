@@ -481,7 +481,8 @@ async function writeXlsx(file,sheets){
   const wb=new ExcelJS.Workbook();wb.creator='Сервис Запчасти';wb.created=new Date();
   const GREEN='FF1E5C3A',BORDER='FFD9D9D9',BAND='FFF4F7F5',TOT='FFE9EFEB';
   for(const sh of sheets){
-    const head=sh.head,rows=sh.rows,ws=wb.addWorksheet(sh.name.slice(0,31),{views:[{state:'frozen',xSplit:0,ySplit:1,topLeftCell:'A2',activeCell:'A2',showGridLines:false}],properties:{defaultRowHeight:18}});
+    const head=sh.head,rows=sh.rows,ws=wb.addWorksheet(sh.name.slice(0,31),{views:[{state:'frozen',xSplit:0,ySplit:1,topLeftCell:'A2',activeCell:'A2',showGridLines:false}],properties:{defaultRowHeight:15,dyDescent:0.25}});
+    /* exceljs standart dyDescent=55 yozadi — Excel'da qotirilgan sarlavha ostida kulrang bo'shliq va takror sarlavha chiqaradi; 0.25 — Excel'ning o'z qiymati */
     const kinds=head.map((h,i)=>xKind(h,rows.map(r=>r[i])));
     ws.columns=head.map((h,i)=>{const k=kinds[i],len=Math.max(String(h).length,...rows.slice(0,400).map(r=>{const v=r[i];return v==null?0:k==='date'?10:typeof v==='number'?(k==='sum'||k==='int'?Math.round(v).toLocaleString('ru-RU').length:String(v.toFixed(2)).length+3):String(v).length}));
       return{key:'c'+i,width:Math.min(46,Math.max(k==='text'?10:9,len+2))}});
