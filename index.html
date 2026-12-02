@@ -257,6 +257,13 @@ button.logo:focus-visible{outline:2px solid #fff;outline-offset:1px}
 .chip.warn.on{background:var(--brand);border-color:var(--brand);color:#fff}
 .chip.warn.on b{color:#fff}
 .ov .grid.lines .red{color:var(--red)!important;font-weight:600}
+
+/* «История» */
+.hh{margin:14px 0 6px;font-size:14px;font-weight:600}
+.hfl select{min-height:32px}
+#hg td{white-space:nowrap}
+#hg td:last-child{white-space:normal;min-width:320px;max-width:none}
+#hg .gridwrap,#hg{max-height:560px}
 </style>
 <script>try{const t=localStorage.getItem('sz_theme');if(t)document.documentElement.dataset.theme=t;else if(matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.dataset.theme='dark'}catch(e){}</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -1008,6 +1015,105 @@ R.sup=async m=>{
   m.querySelectorAll('[data-ep]').forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();editPr(S.products.find(s=>s.id==b.dataset.ep))});
 };
 
+/* ===== «История»: kim, qachon, nima qildi. Ma'lumot audit_log jadvalidan (bazadagi trigger yozadi).
+   Bitta amalda o'zgargan yozuvlar (masalan, sotuv + uning qatorlari) bitta qatorga birlashtiriladi. */
+const H_SEC={sales:'Продажи',sale_items:'Продажи',warranty_returns:'Гарантия',payments:'Оплаты',orders:'Заказы',order_items:'Заказы',adjustments:'Склад',parts:'Запчасти',clients:'Клиенты',suppliers:'Поставщики',products:'Поставщики',rates:'Курсы',settings:'Настройки',profiles:'Сотрудники'};
+const H_OP={INSERT:'Создание',UPDATE:'Изменение',DELETE:'Удаление'};
+const H_ORD={zakaz:'Заказано',yolda:'В пути',keldi:'Получено',bekor:'Отменён'};
+const H_SET={stock_months:'Запас, месяцев',cargo_tr:'Карго Турция, $/кг',cargo_cn:'Карго Китай, $/кг',tg_enabled:'Telegram-бот включён',bot_token:'Токен бота',bot_username:'Имя бота',webhook_secret:'Ключ бота'};
+const H_F={name:'Название',full_name:'Имя',login:'Логин',role:'Роль',code:'Part Code',mfg_code:'Manufacturing Code',name_en:'Description',name_tr:'Tanımlama',grp:'Группа',product_id:'Модель',
+  weight_g:'Вес, г',price_uzs:'Цена, сум',price_eur_cur:'Цена EUR (Текущ)',price_eur_new:'Цена EUR (Новая)',price_usd:'Цена USD',cost_usd:'Себест $',min_qty:'Мин. запас',active:'Активен',
+  city:'Город',contact:'Контакт',phone:'Телефон',note:'Примечание',type:'Тип',tg_chat_id:'Telegram',tg_enabled:'Сообщения в Telegram',client_id:'Клиент',kind:'Тип',sale_date:'Дата',kotyol:'Котёл',
+  total_uzs:'Сумма, сум',usd_rate:'Курс $',amount_uzs:'Сумма, сум',method:'Способ',pay_date:'Дата',status:'Статус',supplier_id:'Поставщик',order_date:'Дата заказа',arrive_date:'Дата прихода',
+  qty:'Кол-во',part_id:'Запчасть',returned:'Возвращено',country:'Страна',lead_days:'Срок доставки, дн.',parts_planned:'Запчастей по плану',usd:'1 $',eur:'1 €',source:'Источник $',eur_src:'Источник €',
+  value:'Значение',qty_delta:'Изменение, шт',reason:'Причина',sale_item_id:'Позиция продажи',order_id:'Заказ',sale_id:'Продажа',day:'Дата'};
+const H_SKIP=new Set(['id','created_at','created_by','tg_code','updated_at','key']);
+function hVal(k,v,row){if(v==null||v==='')return'—';
+  if(k==='client_id')return clientById(v)?.name||('#'+v);if(k==='part_id')return partById(v)?.name||('#'+v);
+  if(k==='supplier_id')return S.suppliers.find(x=>x.id==v)?.name||('#'+v);if(k==='product_id')return S.products.find(x=>x.id==v)?.name||('#'+v);
+  if(k==='status')return H_ORD[v]||v;if(k==='kind')return v==='garantiya'?'Гарантия':v==='pullik'?'Продажа':v;if(k==='role')return roleName(v);
+  if(k==='tg_chat_id')return'подключён';if(typeof v==='boolean')return v?'да':'нет';
+  if(/_uzs$/.test(k))return som(v);if(/(_usd|usd_price)$/.test(k))return usd(v);if(/^price_eur/.test(k))return'€'+Number(v).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2});
+  if(k==='usd'||k==='eur'||k==='usd_rate')return rt(v);if(/date$|^day$/.test(k))return dt(v);if(k==='value'&&row?.key==='tg_enabled')return v==='true'?'да':'нет';
+  return String(v)}
+const hName=e=>{const r=e.new_row||e.old_row||{};return r.name||r.full_name||''};
+function hDiff(e){const o=e.old_row||{},n=e.new_row||{};return Object.keys({...o,...n}).filter(k=>!H_SKIP.has(k)&&JSON.stringify(o[k]??null)!==JSON.stringify(n[k]??null))}
+function hDescribe(G){const by=t=>G.filter(e=>e.tbl===t),first=t=>by(t)[0],R=e=>e.new_row||e.old_row||{};
+  const diffTxt=e=>hDiff(e).slice(0,4).map(k=>`${k==='value'?(H_SET[R(e).key]||R(e).key):(H_F[k]||k)}: ${hVal(k,e.old_row?.[k],e.old_row)} → ${hVal(k,e.new_row?.[k],e.new_row)}`).join('; ')+(hDiff(e).length>4?' …':'');
+  const items=(t,fk,id)=>G.filter(e=>e.tbl===t&&R(e)[fk]==id);
+  const itemList=arr=>arr.slice(0,3).map(e=>`${partById(R(e).part_id)?.name||'запчасть'} ×${R(e).qty}`).join(', ')+(arr.length>3?` и ещё ${arr.length-3}`:'');
+  let e;
+  if((e=first('sales'))){const s=R(e),its=items('sale_items','sale_id',s.id),cl=clientById(s.client_id)?.name||'';const g=s.kind==='garantiya';
+    const tot=s.total_uzs!=null?Number(s.total_uzs):its.reduce((a,x)=>a+R(x).qty*R(x).price_uzs,0);
+    if(e.op==='INSERT')return{sec:g?'Гарантия':'Продажи',op:e.op,text:`${g?'Гарантия':'Продажа'} №${s.id} · ${cl}${its.length?` · ${itemList(its)}`:''}${g?'':` · ${som(tot)} сум`}`};
+    if(e.op==='DELETE')return{sec:'Продажи',op:e.op,text:`Удалена ${g?'гарантия':'продажа'} №${s.id} · ${cl}${g?'':` · ${som(tot)} сум`}`};
+    return{sec:'Продажи',op:e.op,text:`${g?'Гарантия':'Продажа'} №${s.id} · ${cl}: ${diffTxt(e)}`}}
+  if((e=first('warranty_returns'))){const w=R(e),it=G.find(x=>x.tbl==='sale_items'&&R(x).id==w.sale_item_id);const pi=it?R(it):{};
+    return{sec:'Гарантия',op:e.op,text:`${e.op==='DELETE'?'Отменён возврат':'Возврат по гарантии'} · ${partById(pi.part_id)?.name||'запчасть'} ×${w.qty}${w.note?' · '+w.note:''}`}}
+  if((e=first('payments'))){const p=R(e),cl=clientById(p.client_id)?.name||'';
+    return{sec:'Оплаты',op:e.op,text:e.op==='INSERT'?`Оплата · ${cl} · ${som(p.amount_uzs)} сум${p.method?' · '+p.method:''}`:e.op==='DELETE'?`Удалена оплата · ${cl} · ${som(p.amount_uzs)} сум`:`Оплата · ${cl}: ${diffTxt(e)}`}}
+  if((e=first('orders'))){const o=R(e),its=items('order_items','order_id',o.id),su=S.suppliers.find(x=>x.id==o.supplier_id)?.name||'';
+    if(e.op==='INSERT')return{sec:'Заказы',op:e.op,text:`Новый заказ №${o.id} · ${su}${its.length?` · ${its.length} поз.: ${itemList(its)}`:''}`};
+    if(e.op==='DELETE')return{sec:'Заказы',op:e.op,text:`Удалён заказ №${o.id} · ${su}`};
+    const st=e.old_row?.status!==e.new_row?.status;
+    return{sec:'Заказы',op:e.op,text:st?`Заказ №${o.id} · ${su}: ${H_ORD[e.old_row?.status]||'—'} → ${H_ORD[o.status]||o.status}${o.status==='keldi'?' (запчасти на складе)':''}`:`Заказ №${o.id}: ${diffTxt(e)}`}}
+  if((e=first('order_items'))){const oi=by('order_items'),oid=R(e).order_id,add=oi.filter(x=>x.op==='INSERT'),del=oi.filter(x=>x.op==='DELETE'),upd=oi.filter(x=>x.op==='UPDATE');
+    return{sec:'Заказы',op:'UPDATE',text:`Заказ №${oid}: ${[add.length?`добавлено ${itemList(add)}`:'',del.length?`убрано ${itemList(del)}`:'',upd.length?upd.map(x=>`${partById(R(x).part_id)?.name||''} — ${diffTxt(x)}`).join('; '):''].filter(Boolean).join('; ')}`}}
+  if((e=first('adjustments'))){const a=by('adjustments');const f=x=>`${partById(R(x).part_id)?.name||'запчасть'} ${R(x).qty_delta>0?'+':''}${R(x).qty_delta} шт.`;
+    return{sec:'Склад',op:e.op,text:`Инвентаризация · ${a.slice(0,4).map(f).join(', ')}${a.length>4?` и ещё ${a.length-4}`:''}${R(e).reason?' · '+R(e).reason:''}`}}
+  if((e=first('sale_items'))){const it=R(e);return{sec:'Продажи',op:e.op,text:`Продажа №${it.sale_id}: ${partById(it.part_id)?.name||''} — ${diffTxt(e)||H_OP[e.op].toLowerCase()}`}}
+  for(const[t,one,many]of[['parts','Запчасть','Запчасти'],['clients','Клиент','Клиенты'],['suppliers','Поставщик','Поставщики'],['products','Модель','Модели'],['profiles','Сотрудник','Сотрудники']]){
+    const arr=by(t);if(!arr.length)continue;e=arr[0];
+    if(arr.length>1)return{sec:H_SEC[t],op:e.op,text:`${many}: ${arr.length} шт. ${e.op==='INSERT'?'добавлено':e.op==='DELETE'?'удалено':'изменено'} (${arr.slice(0,3).map(hName).join(', ')}${arr.length>3?'…':''})`};
+    if(t==='clients'&&e.op==='UPDATE'&&hDiff(e).every(k=>k==='tg_chat_id'))return{sec:'Клиенты',op:e.op,text:`Клиент «${hName(e)}» ${e.new_row?.tg_chat_id?'подключил':'отключил'} Telegram`};
+    return{sec:H_SEC[t],op:e.op,text:e.op==='INSERT'?`Новый: ${one.toLowerCase()} «${hName(e)}»${t==='profiles'?` (${roleName(R(e).role)})`:''}`:e.op==='DELETE'?`Удалён: ${one.toLowerCase()} «${hName(e)}»`:`${one} «${hName(e)}»: ${diffTxt(e)}`}}
+  if((e=first('rates'))){const r=R(e);return{sec:'Курсы',op:e.op,text:`Курс на ${dt(r.day)}: 1$ = ${rt(r.usd)}${r.eur?` · 1€ = ${rt(r.eur)}`:''}${/вручную/.test((r.source||'')+(r.eur_src||''))?' (вручную)':''}`}}
+  if((e=first('settings'))){return{sec:'Настройки',op:e.op,text:by('settings').map(x=>`${H_SET[R(x).key]||R(x).key}: ${x.op==='INSERT'?'':hVal('value',x.old_row?.value,x.old_row)+' → '}${hVal('value',x.new_row?.value,x.new_row)}`).join('; ')}}
+  e=G[0];return{sec:H_SEC[e.tbl]||e.tbl,op:e.op,text:`${H_OP[e.op]} · ${e.tbl} #${e.row_id}`}}
+function hDetails(g){
+  const PRI={sales:1,payments:1,orders:1,warranty_returns:1,adjustments:1,parts:2,clients:2,suppliers:2,products:2,profiles:2,rates:2,settings:2,sale_items:9,order_items:9};
+  const its=g.items.slice().sort((a,b)=>(PRI[a.tbl]||5)-(PRI[b.tbl]||5)||Number(a.row_id)-Number(b.row_id)||a.id-b.id);
+  const lbl=(e,k)=>esc(k==='value'?(H_SET[(e.new_row||e.old_row).key]||k):(H_F[k]||k));
+  const main=its.filter(e=>PRI[e.tbl]!==9),kids=its.filter(e=>PRI[e.tbl]===9);
+  let html=main.map(e=>{const R=e.new_row||e.old_row||{},ks=e.op==='UPDATE'?hDiff(e):Object.keys(R).filter(k=>!H_SKIP.has(k)&&R[k]!=null&&R[k]!=='');
+    return`<h3 class="hh">${esc(H_SEC[e.tbl]||e.tbl)} · ${H_OP[e.op]}${e.row_id&&!/[a-z]/i.test(e.row_id)?` · №${esc(e.row_id)}`:''}</h3>
+     <table class="grid lines"><thead><tr><th>Поле</th>${e.op!=='INSERT'?'<th>Было</th>':''}${e.op!=='DELETE'?'<th>Стало</th>':''}</tr></thead><tbody>${ks.map(k=>`<tr><td>${lbl(e,k)}</td>${e.op!=='INSERT'?`<td>${esc(hVal(k,e.old_row?.[k],e.old_row))}</td>`:''}${e.op!=='DELETE'?`<td>${esc(hVal(k,e.new_row?.[k],e.new_row))}</td>`:''}</tr>`).join('')}</tbody></table>`}).join('');
+  if(kids.length){const ks=[...new Set(kids.flatMap(e=>e.op==='UPDATE'?hDiff(e):Object.keys(e.new_row||e.old_row||{})))].filter(k=>!H_SKIP.has(k)&&!['sale_id','order_id','part_id'].includes(k));
+    const cell=(e,k)=>e.op==='UPDATE'?(hDiff(e).includes(k)?`${esc(hVal(k,e.old_row?.[k],e.old_row))} → ${esc(hVal(k,e.new_row?.[k],e.new_row))}`:esc(hVal(k,e.new_row?.[k],e.new_row))):esc(hVal(k,(e.new_row||e.old_row)[k],e.new_row||e.old_row));
+    html+=`<h3 class="hh">Запчасти (${kids.length})</h3><table class="grid lines"><thead><tr><th>Запчасть</th>${ks.map(k=>`<th>${esc(H_F[k]||k)}</th>`).join('')}<th>Действие</th></tr></thead><tbody>${kids.map(e=>`<tr><td>${esc(partById((e.new_row||e.old_row).part_id)?.name||'')}</td>${ks.map(k=>`<td>${cell(e,k)}</td>`).join('')}<td>${H_OP[e.op]}</td></tr>`).join('')}</tbody></table>`}
+  const ov=dialog(`${g.sec} · ${H_OP[g.op]}`,`<p class="mut" style="margin:0">${new Date(g.at).toLocaleString('ru-RU',{timeZone:'Asia/Tashkent'})} · ${esc(g.user)}</p><p style="margin:8px 0 0"><b>${esc(g.text)}</b></p>${html}`,{ok:'Закрыть',size:'md',onOk:()=>{}});
+  ov.querySelector('footer [data-x]')?.remove();
+}
+async function historyCard(box){
+  const f=S.hf||(S.hf={per:'7',user:'',sec:'',s:'',lim:500});
+  const users=(S.users||[]);
+  box.innerHTML=`<div class="card" style="margin-bottom:12px"><h2>История</h2>
+   <div class="row hfl"><select id="hPer" aria-label="Период"><option value="1">Сегодня</option><option value="7">7 дней</option><option value="30">30 дней</option><option value="365">Год</option><option value="0">Всё время</option></select>
+    <select id="hUser" aria-label="Сотрудник"><option value="">Все сотрудники</option>${users.map(u=>`<option value="${u.id}">${esc(u.full_name)}</option>`).join('')}<option value="sys">Система (бот, авто-курс)</option></select>
+    <select id="hSec" aria-label="Раздел"><option value="">Все разделы</option>${[...new Set(Object.values(H_SEC))].map(x=>`<option>${x}</option>`).join('')}</select>
+    <input type="search" id="hS" placeholder="Поиск: клиент, запчасть, сумма…" style="flex:1;min-width:180px"><button class="btn" id="hExp">Выгрузить в Excel</button></div>
+   <div id="hList" style="margin-top:10px"><div class="empty">Загрузка…</div></div></div>`;
+  $('#hPer').value=f.per;$('#hUser').value=f.user;$('#hSec').value=f.sec;$('#hS').value=f.s;
+  let groups=[],shown=[],more=false;
+  const load=async()=>{let qy=sb.from('audit_log').select('*').order('at',{ascending:false}).order('id',{ascending:false}).limit(f.lim);
+    if(f.per!=='0')qy=qy.gte('at',new Date(Date.now()-Number(f.per)*864e5).toISOString());
+    if(f.user==='sys')qy=qy.is('user_id',null);else if(f.user)qy=qy.eq('user_id',f.user);
+    const rows=await q(qy);more=rows.length>=f.lim;
+    const m=new Map();for(const e of rows){if(!m.has(e.tx))m.set(e.tx,[]);m.get(e.tx).push(e)}
+    groups=[...m.values()].map(items=>{const d=hDescribe(items);const uid=items.find(x=>x.user_id)?.user_id;
+      return{...d,items,at:items[0].at,user:uid?(users.find(u=>u.id===uid)?.full_name||'Сотрудник'):'Система'}});draw()};
+  const draw=()=>{const s=f.s.toLowerCase().trim();shown=groups.filter(g=>(!f.sec||g.sec===f.sec)&&(!s||(g.text+' '+g.user+' '+g.sec).toLowerCase().includes(s)));
+    const tm=a=>new Date(a).toLocaleString('ru-RU',{timeZone:'Asia/Tashkent',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+    $('#hList').innerHTML=grid([{t:'Время',f:g=>tm(g.at)},{t:'Сотрудник',f:g=>esc(g.user)},{t:'Раздел',f:g=>esc(g.sec)},{t:'Действие',f:g=>H_OP[g.op]||''},{t:'Что сделано',f:g=>`<span class="htx">${esc(g.text)}</span>`}],shown,
+      {rowAttr:g=>`class="click" data-h="${shown.indexOf(g)}"`,empty:'За этот период действий нет',id:'hg'})
+      +(more?`<div style="margin-top:8px"><button class="btn" id="hMore">Показать ещё</button> <span class="mut" style="font-size:12px">показаны последние ${f.lim} записей</span></div>`:'');
+    $('#hList').querySelectorAll('tr[data-h]').forEach(tr=>tr.onclick=()=>hDetails(shown[Number(tr.dataset.h)]));
+    $('#hMore')?.addEventListener('click',()=>{f.lim+=500;load()})};
+  $('#hPer').onchange=e=>{f.per=e.target.value;f.lim=500;load()};$('#hUser').onchange=e=>{f.user=e.target.value;f.lim=500;load()};
+  $('#hSec').onchange=e=>{f.sec=e.target.value;draw()};$('#hS').oninput=e=>{f.s=e.target.value;draw()};
+  $('#hExp').onclick=()=>exportXlsx('История',[{t:'Время',v:g=>new Date(g.at).toLocaleString('ru-RU',{timeZone:'Asia/Tashkent'})},{t:'Сотрудник',v:g=>g.user},{t:'Раздел',v:g=>g.sec},{t:'Действие',v:g=>H_OP[g.op]||''},{t:'Что сделано',v:g=>g.text}],shown);
+  try{await load()}catch(e){$('#hList').innerHTML=`<div class="empty">Не удалось загрузить историю</div>`}
+}
 R.set=async m=>{
   const [,rates,users,cfg]=await Promise.all([loadAll(),q(sb.from('rates').select('*').order('day',{ascending:false}).limit(10)),
     q(sb.from('profiles').select('*').order('created_at')),
@@ -1043,7 +1149,8 @@ R.set=async m=>{
   ${admin()?`<div class="card" style="margin-bottom:12px"><div class="row"><h2 style="flex:1;margin:0">Сотрудники</h2><button class="btn pri" id="uAdd">+ Добавить сотрудника</button></div><br>
    ${grid([{t:'Имя',f:u=>esc(u.full_name)},{t:'Логин',f:u=>esc(u.login)},{t:'Роль',f:u=>`<span class="tag ${u.role==='admin'?'t-g':u.role==='rukovoditel'?'t-b':'t-n'}">${roleName(u.role)}</span>`},{t:'Статус',f:u=>u.active?'Активен':'<span class="red">Заблокирован</span>'},
      {t:'',f:u=>`<button class="btn sm" data-ed="${u.id}">Изменить</button> `+(u.id===S.me.id?'<span class="mut">вы</span>':`<button class="btn sm" data-ac="${u.id}">${u.active?'Заблокировать':'Разблокировать'}</button> <button class="btn sm dan" data-du="${u.id}" aria-label="Удалить" title="Удалить">×</button>`)}],users)}</div>`:''}
-`;
+
+  ${mgr()?'<div id="histBox"></div>':''}`;
   $('#myPw').onclick=()=>$('#meBox').click();
   m.querySelectorAll('input[name=navpos]').forEach(r=>r.onchange=()=>{try{localStorage.setItem('sz_navpos',r.value);localStorage.setItem('sz_navc','0')}catch(_){}applyNav();toast(r.value==='bottom'?'Меню теперь внизу':'Меню теперь слева')});
   /* akkauntni tahrirlash: admin — istalgan xodimni (ism, login, rol, parol); boshqalar — o'zini (ism, login, parol) */
@@ -1074,6 +1181,7 @@ R.set=async m=>{
     m.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>editAcc(users.find(x=>x.id===b.dataset.ed)));
     m.querySelectorAll('[data-du]').forEach(b=>b.onclick=()=>confirmDlg("Удаление сотрудника","Учётная запись будет удалена полностью. Его записи останутся.",async()=>{await fn('users',{action:'delete',user_id:b.dataset.du});toast('Сотрудник удалён');render()}));
   }
+  if(mgr()&&$('#histBox'))historyCard($('#histBox'));
 };
 
 sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'&&S.me){S.me=null;if(!$('#shell').classList.contains('hidden'))sessionExpired()}});
