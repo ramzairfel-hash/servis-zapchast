@@ -206,6 +206,10 @@ code{background:var(--code);padding:1px 5px;border-radius:3px;font-size:12px;ove
   input[type=search]{min-width:0;flex:1}
 }
 @media(prefers-reduced-motion:reduce){nav{transition:none}}
+/* qo'lda kurs: $ va € bir xil qatorlarda, tugma maydon yonida */
+.rman{display:grid;grid-template-columns:minmax(0,180px) auto;gap:8px 8px;align-items:end;margin-top:10px}
+.rman .f{margin:0}
+.rman .btn{white-space:nowrap}
 </style>
 <script>try{const t=localStorage.getItem('sz_theme');if(t)document.documentElement.dataset.theme=t;else if(matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.dataset.theme='dark'}catch(e){}</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -878,9 +882,9 @@ R.set=async m=>{
   <div class="cols">
    <div class="card"><h2>Курс валют</h2><p class="mut" style="margin-top:-4px">Доллар и евро обновляются сами каждый день с сайта ЦБ. Можно поставить свой курс на сегодня — он не будет перезаписан.</p>
     <div class="row"><button class="btn" id="rUpd">Обновить из интернета</button></div>
-    <div class="row" style="margin-top:8px"><label class="f" style="flex:0 0 150px">1 $ вручную, сум<input id="rMan" inputmode="decimal" placeholder="${S.rate?rt(S.rate.usd):'12 050'}"></label><button class="btn" id="rSave" style="align-self:end">Сохранить $</button>
-     <label class="f" style="flex:0 0 150px">1 € вручную, сум<input id="eMan" inputmode="decimal" placeholder="${S.rate?.eur?rt(S.rate.eur):'13 100'}"></label><button class="btn" id="eSave" style="align-self:end">Сохранить €</button></div>
-    <div class="lst" style="margin-top:8px">${rates.slice(0,3).map(r=>`<div><span>${dt(r.day)}</span><span><b>1$ = ${rt(r.usd)}</b> <span class="mut">${esc(r.source||'')}</span>${r.eur?` &nbsp; <b>1€ = ${rt(r.eur)}</b> <span class="mut">${esc(r.eur_src||'')}</span>`:''}</span></div>`).join('')}</div>
+    <div class="rman"><label class="f">1 $ вручную, сум<input id="rMan" inputmode="decimal" placeholder="${S.rate?rt(S.rate.usd):'12 050'}"></label><button class="btn" id="rSave">Сохранить $</button>
+     <label class="f">1 € вручную, сум<input id="eMan" inputmode="decimal" placeholder="${S.rate?.eur?rt(S.rate.eur):'13 100'}"></label><button class="btn" id="eSave">Сохранить €</button></div>
+    <div class="lst" style="margin-top:8px">${rates.slice(0,3).map(r=>`<div title="$: ${esc(r.source||'')}${r.eur?` · €: ${esc(r.eur_src||'')}`:''}"><span>${dt(r.day)}</span><span style="text-align:right">$ <b>${rt(r.usd)}</b>${r.eur?` · € <b>${rt(r.eur)}</b>`:''}${/вручную/.test((r.source||'')+(r.eur_src||''))?' <span class="mut">(вручную)</span>':''}</span></div>`).join('')}</div>
     ${S.rate?.eur&&S.rate?.usd?`<p class="mut" style="font-size:12px;margin:8px 0 0">Сейчас: 1 € = ${(S.rate.eur/S.rate.usd).toFixed(4)} $ — по этому курсу цены EUR переводятся в USD.</p>`:''}</div>
    <div class="card"><h2>Запас на складе</h2>
     ${mgr()?`<div class="row"><label class="f" style="flex:0 0 160px">Запас, месяцев<input id="zM" inputmode="numeric" value="${esc(cv('stock_months')||'3')}"></label><button class="btn" id="zSave" style="align-self:end">Сохранить</button></div>`:`<p>Запас: <b>${months} мес.</b></p>`}
