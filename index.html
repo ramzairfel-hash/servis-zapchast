@@ -221,6 +221,8 @@ code{background:var(--code);padding:1px 5px;border-radius:3px;font-size:12px;ove
 }
 @media(prefers-reduced-motion:reduce){nav{transition:none}}
 /* ===== telefon (≤600px): katta bosiladigan tugmalar, 16px maydonlar (iPhone kattalashtirmasin), pastdan chiqadigan oynalar ===== */
+/* yonga surish brauzerni «orqaga» o'tkazib yubormasin — u menyuni ochadi */
+html,body{overscroll-behavior-x:none}
 .more{display:none}.mo{display:none}
 nav a.inst{margin-top:8px;border-top:1px solid var(--line);color:var(--green-d)}
 @media(max-width:600px){
@@ -565,6 +567,24 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 window.addEventListener('focus',()=>checkUpdate());
 setTimeout(checkUpdate,20000);
 try{if(sessionStorage.getItem('sz_upd')){sessionStorage.removeItem('sz_upd');setTimeout(()=>toast('Программа обновлена до новой версии'),1500)}}catch(e){}
+/* telefonda barmoq bilan chapdan o'ngga surilsa — yon menyu ochiladi, o'ngdan chapga — yopiladi (menyu barmoqqa ergashadi) */
+(()=>{const nav=$('#nav');let sx=0,sy=0,st=0,mode=null,open0=false,w=240;
+  const allowed=()=>innerWidth<=820&&navPref().pos==='left'&&!document.querySelector('body>.ov');
+  const hscroll=el=>{for(let p=el;p&&p!==document.body;p=p.parentElement){if(p===nav)return false;const cs=getComputedStyle(p);if(/(auto|scroll)/.test(cs.overflowX)&&p.scrollWidth>p.clientWidth+1)return true}return false};
+  document.addEventListener('touchstart',e=>{if(e.touches.length!==1||!allowed()){mode=null;return}const t=e.touches[0];sx=t.clientX;sy=t.clientY;st=Date.now();
+    open0=nav.classList.contains('open');w=nav.offsetWidth||240;const tg=e.target;
+    /* maydonlar va yonga suriladigan jadval/tugmalar ichida (chap chetdan tashqari) — o'sha element o'zi suriladi */
+    mode=(tg.closest('input,textarea,select,[contenteditable]')||(!open0&&sx>28&&hscroll(tg)))?null:'?'},{passive:true});
+  document.addEventListener('touchmove',e=>{if(!mode)return;const t=e.touches[0],dx=t.clientX-sx,dy=t.clientY-sy;
+    if(mode==='?'){if(Math.abs(dx)<10&&Math.abs(dy)<10)return;
+      if(Math.abs(dx)>Math.abs(dy)*1.5&&(open0?dx<0:dx>0)){mode='drag';nav.style.transition='none'}else{mode=null;return}}
+    nav.style.transform=`translateX(${open0?Math.min(0,dx):Math.min(0,-w+dx)}px)`},{passive:true});
+  const end=e=>{if(mode!=='drag'){mode=null;return}mode=null;const t=e.changedTouches[0],dx=t.clientX-sx,v=Math.abs(dx)/Math.max(1,Date.now()-st);
+    nav.style.transition='';nav.style.transform='';
+    nav.classList.toggle('open',open0?!(dx<-w/3||(dx<-30&&v>.4)):(dx>w/3||(dx>30&&v>.4)))};
+  document.addEventListener('touchend',end,{passive:true});
+  document.addEventListener('touchcancel',()=>{if(mode==='drag'){nav.style.transition='';nav.style.transform=''}mode=null},{passive:true});
+})();
 function go(p){S.page=p;location.hash=p;document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p));render(false)}
 window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(S.me&&h&&h!==S.page&&PAGES.some(p=>p[0]===h))go(h)});
 
