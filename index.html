@@ -421,6 +421,19 @@ button.logo:focus-visible{outline:2px solid #fff;outline-offset:1px}
   table.le tbody tr:hover td{background:none}
 }
 </style>
+<!-- Sentry: dasturdagi xatolarni avtomatik yozib boradi (zapchast.sentry.io, loyiha: airfel-sklad).
+     Reklama bloklagich Sentry'ni to'xtatsa ham dastur odatdagidek ishlayveradi. -->
+<script src="https://browser.sentry-cdn.com/11.22.0/bundle.tracing.logs.metrics.min.js" integrity="sha384-A6zIaEIOLk536QmMSpagNYOodKjGLUZqbEifqYTuKsxtHdj8vp2gJxI6MCsKfnZ0" crossorigin="anonymous"></script>
+<script>try{window.Sentry&&Sentry.init({
+  dsn:'https://28a5632717e64a1ce3a0a5823a8b3a7c@o4512531402391552.ingest.us.sentry.io/4512531419365376',
+  environment:location.hostname==='airfel-sklad.vercel.app'?'production':'preview',
+  release:'airfel-sklad@2026-12-02',
+  integrations:[Sentry.browserTracingIntegration()],
+  tracesSampleRate:1.0,
+  enableLogs:true
+})}catch(e){}
+/* ushlangan xatoni ham Sentry'ga yuborish (Sentry yuklanmagan bo'lsa — jim o'tadi) */
+function sentryErr(e,ctx){try{window.Sentry&&Sentry.captureException(e,ctx?{extra:ctx}:undefined)}catch(_){}}</script>
 <script>try{const t=localStorage.getItem('sz_theme');if(t)document.documentElement.dataset.theme=t;else if(matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.dataset.theme='dark'}catch(e){}</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
@@ -524,7 +537,7 @@ async function boot(){
     showLogin();if(!document.querySelector('#noNet'))dialog('Нет связи с сервером',`<p id="noNet" style="margin:0">${esc(errText(meErr))}. Программа откроется, как только появится связь.</p>`,{ok:'Повторить',cancel:'Закрыть',size:'sm',onOk:()=>{setTimeout(boot,0)}});return}
   if(!me||!me.active){await sb.auth.signOut();toast("Ваша учётная запись отключена",true);return showLogin()}
   expiredShown=false;
-  S.me=me;$('#login').classList.add('hidden');$('#shell').classList.remove('hidden');
+  S.me=me;try{window.Sentry&&Sentry.setUser({id:me.id,username:me.full_name,role:me.role})}catch(e){}$('#login').classList.add('hidden');$('#shell').classList.remove('hidden');
   $('#meBox').textContent=`${me.full_name} · ${roleName(me.role)}`;
   renderNav();ensureRate();if(!S.bot)fn('bot',{action:'info'}).then(b=>S.bot=b).catch(()=>{});
   const h=location.hash.slice(1);go(PAGES.some(p=>p[0]===h)?h:'dash');
@@ -603,7 +616,7 @@ if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.ser
 const UPD={cur:'',timer:null,shown:false};
 const verHash=doc=>{const t=[...doc.querySelectorAll('style'),...doc.querySelectorAll('script:not([src])')].map(x=>x.textContent).join('\n');
   let h=0x811c9dc5;for(let i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,16777619)}return(h>>>0).toString(16)+':'+t.length};
-UPD.cur=verHash(document);
+UPD.cur=verHash(document);try{window.Sentry&&Sentry.setTag('version',UPD.cur)}catch(e){}
 async function checkUpdate(){if(UPD.shown||!navigator.onLine)return;
   try{const r=await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'});if(!r.ok)return;const html=await r.text();
     const h=verHash(new DOMParser().parseFromString(html,'text/html'));if(h&&h!==UPD.cur&&html.length>5000)showUpdate()}catch(e){}}
@@ -693,7 +706,7 @@ function dialog(title,body,{ok='Сохранить',onOk,size='',danger=false,ca
   /* sana: kelajakdagi kun tanlanmaydi */
   ov.querySelectorAll('input[type=date]').forEach(i=>{if(!i.max)i.max=today()});
   const okb=ov.querySelector('[data-ok]');
-  if(okb)okb.onclick=async()=>{okb.disabled=true;try{if(await onOk(ov)!==false)close()}catch(e){if(!e.shown)toast(errText(e),true)}finally{okb.disabled=false}};
+  if(okb)okb.onclick=async()=>{okb.disabled=true;try{if(await onOk(ov)!==false)close()}catch(e){if(e instanceof TypeError||e instanceof ReferenceError||e instanceof SyntaxError)sentryErr(e,{page:S.page,dialog:true});if(!e.shown)toast(errText(e),true)}finally{okb.disabled=false}};
   ov.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close()}
     else if(e.key==='Enter'&&!e.defaultPrevented&&okb&&e.target.tagName==='INPUT'&&!e.target.list&&e.target.type!=='file'&&!e.target.closest('td')){e.preventDefault();okb.click()}});
   setTimeout(()=>(ov.querySelector('input,select,textarea')||ov.querySelector('.dlg')).focus(),30);return ov;
@@ -802,7 +815,7 @@ async function render(fresh=true){if(fresh)S.fresh=true;
   if(renderP){renderAgain=true;return renderP}
   const m=$('#main');if(!m.children.length)m.innerHTML='<div class="empty">Загрузка…</div>';
   const dim=setTimeout(()=>m.classList.add('loading'),150);
-  renderP=(async()=>{do{renderAgain=false;try{await R[S.page](m)}catch(e){console.error(e);m.innerHTML=`<div class="card red">Ошибка: ${esc(e.message||e)}</div>`}}while(renderAgain)})();
+  renderP=(async()=>{do{renderAgain=false;try{await R[S.page](m)}catch(e){console.error(e);sentryErr(e,{page:S.page});m.innerHTML=`<div class="card red">Ошибка: ${esc(e.message||e)}</div>`}}while(renderAgain)})();
   try{await renderP}finally{renderP=null;clearTimeout(dim);m.classList.remove('loading')}}
 const R={};
 
