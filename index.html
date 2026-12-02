@@ -594,7 +594,9 @@ function groupBySupplier(list){const m=new Map();list.forEach(p=>{const k=p.supp
 
 R.parts=async m=>{
   await loadAll();
-  const f=S.pf||(S.pf={s:'',prod:'',grp:'',low:false,closed:new Set()});
+  const f=S.pf||(S.pf={s:'',prod:'',grp:'',low:false,open:new Set()});
+  /* guruhlar boshida yopiq turadi, bosilganda ochiladi; bitta guruh tanlangan bo'lsa — ochiq */
+  const isClosed=g=>!f.grp&&!f.low&&!f.open.has(g);
   if(S.partsProd){f.prod=S.partsProd;S.partsProd=''}
   const gname=g=>String(g||'Без группы').replace(/^\d+\.\s*/,'');
   /* ustunlar tartibi — texnik topshiriq bo'yicha (Jamol, 01.12.2026). og:1 — «+/−» bilan yashiriladigan 4 ustun (kodlar va tarjimalar) */
@@ -655,8 +657,8 @@ R.parts=async m=>{
     const head=og+`<tr class="hd"><th class="rn"></th>${cols.map((c,i)=>`<th class="${c.n?'n':''}${c.ph?' ph':''}"${c.v?` data-i="${i}"`:''}${c.w?` style="width:${c.w}px"`:''}>${c.t}${st.i===i?(st.d>0?' ▲':' ▼'):''}</th>`).join('')}</tr>`;
     for(const p of rows){
       if(bands&&(p.grp||'')!==last){last=p.grp||'';const k=rows.filter(r=>(r.grp||'')===last);
-        html+=`<tr class="band" data-band="${esc(last)}"><td class="rn">${f.closed.has(last)?'▸':'▾'}</td><td colspan="${cols.length}">${esc(gname(last))} <span class="mut">· ${k.length} ${plural(k.length,'позиция','позиции','позиций')} · остаток ${k.reduce((a,r)=>a+Math.max(r.qty,0),0)} шт.</span></td></tr>`}
-      if(bands&&f.closed.has(p.grp||''))continue;
+        html+=`<tr class="band" data-band="${esc(last)}"><td class="rn">${isClosed(last)?'▸':'▾'}</td><td colspan="${cols.length}">${esc(gname(last))} <span class="mut">· ${k.length} ${plural(k.length,'позиция','позиции','позиций')} · остаток ${k.reduce((a,r)=>a+Math.max(r.qty,0),0)} шт.</span></td></tr>`}
+      if(bands&&isClosed(p.grp||''))continue;
       html+=`<tr class="click${p.active?'':' off'}" data-id="${p.id}"><td class="rn">${++n}</td>${cols.map(c=>`<td data-c="${c.k||''}" class="${c.n?'n':''}${edOf(c,p)?' ed':''}${c.c?' '+c.c:''}${c.ph?' ph':''}">${c.f(p)}</td>`).join('')}</tr>`}
     const foot=cols.map(c=>c.k==='name'?`Итого: ${rows.length}`:c.k==='qty'?rows.reduce((a,p)=>a+p.qty,0):c.k==='way'?(rows.reduce((a,p)=>a+p.on_way,0)||''):c.k==='ord'?(rows.reduce((a,p)=>a+p.to_order,0)||''):'');
     $('#pg').innerHTML=`<div class="gridwrap"><table class="grid pt"><thead>${head}</thead><tbody>${html}</tbody><tfoot><tr><td class="rn"></td>${foot.map((x,i)=>`<td class="${cols[i].n?'n':''}">${x}</td>`).join('')}</tr></tfoot></table></div>`;
@@ -667,7 +669,7 @@ R.parts=async m=>{
     const th=e.target.closest('th[data-i]');if(th){const i=Number(th.dataset.i);if(!cols[i].v)return;if(st.i===i){if(st.d>0)st.d=-1;else st.i=null}else{st.i=i;st.d=1}draw();return}
     const cd=e.target.closest('.cd');if(cd){e.stopPropagation();copyText(cd.dataset.v);return}
     if(e.target.closest('td.ed'))return;
-    const b=e.target.closest('tr.band');if(b){const g=b.dataset.band;f.closed.has(g)?f.closed.delete(g):f.closed.add(g);draw();return}
+    const b=e.target.closest('tr.band');if(b){const g=b.dataset.band;if(f.grp||f.low)return;f.open.has(g)?f.open.delete(g):f.open.add(g);draw();return}
     const tr=e.target.closest('tr[data-id]');if(tr)openPart(partById(tr.dataset.id))});
   const bind=()=>{$('#pg').querySelectorAll('td.ed input').forEach(inp=>{
       inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();inp.blur()}});
