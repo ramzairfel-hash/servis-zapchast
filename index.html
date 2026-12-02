@@ -462,9 +462,53 @@ function grid(cols,rows,{rowAttr,foot,empty='Нет данных',id}={}){
 function attachSort(box,cols,st,draw){box.addEventListener('click',e=>{const th=e.target.closest('th[data-i]');if(!th)return;const i=Number(th.dataset.i);if(!cols[i].v)return;
   st.d=st.i===i?-st.d:1;st.i=i;draw()})}
 function applySort(rows,cols,st){if(st.i==null)return rows;const c=cols[st.i],e=v=>v===''||v==null;return rows.sort((a,b)=>{const x=c.v(a),y=c.v(b);if(e(x)||e(y))return e(x)&&e(y)?0:(e(x)?1:-1);return(typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y)))*st.d})}
-function exportXlsx(name,cols,rows){
-  const data=[cols.map(c=>c.x||c.t.replace(/<[^>]+>/g,''))].concat(rows.map(r=>cols.map(c=>c.v?c.v(r):'')));
-  const ws=XLSX.utils.aoa_to_sheet(data);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Данные');XLSX.writeFile(wb,`${name}_${today()}.xlsx`)}
+/* ===== Excel'ga chiroyli chiqarish (ExcelJS kerak bo'lganda yuklanadi) =====
+   Uslub: to'q yashil sarlavha + oq qalin yozuv, yengil chiziqlar, juda och yo'l-yo'l qatorlar,
+   to'g'ri formatlar (сум, $, €, sana), qotirilgan sarlavha, filtr, pastda filtrga mos «Итого» */
+let exceljsP=null;
+function loadExcelJS(){if(window.ExcelJS)return Promise.resolve();return exceljsP||(exceljsP=new Promise((ok,no)=>{const sc=document.createElement('script');
+  sc.src='https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';sc.onload=ok;sc.onerror=()=>{exceljsP=null;no(new Error('Не удалось загрузить модуль Excel. Проверьте интернет'))};document.head.append(sc)}))}
+const XF={sum:'#,##0;-#,##0;"–"',usd:'"$"#,##0.00;-"$"#,##0.00;"–"',eur:'"€"#,##0.00;-"€"#,##0.00;"–"',int:'#,##0',dec:'#,##0.00',rate:'#,##0.00',date:'dd.mm.yyyy'};
+const isoD=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}/.test(v);
+function xKind(h,vals){const nz=vals.filter(v=>v!==''&&v!=null);if(!nz.length)return'text';
+  if(nz.every(isoD))return'date';if(!nz.every(v=>typeof v==='number'&&isFinite(v)))return'text';
+  if(/курс/i.test(h))return'rate';if(/€|eur/i.test(h))return'eur';if(/\$|usd|себест|карго/i.test(h))return'usd';if(/сум/i.test(h))return'sum';
+  return nz.every(v=>Number.isInteger(v))?'int':'dec'}
+/* qaysi ustunda «Итого» bo'ladi: summalar va donalar (narx, kurs, № — yo'q) */
+const xTotal=(h,k)=>(['sum','usd','eur'].includes(k)&&/сумма|долг|взял|оплатил|стоимост/i.test(h))||(k==='int'&&/кол-во|остаток|в пути|нужно заказать|штук|изменение|на руках/i.test(h));
+async function writeXlsx(file,sheets){
+  await loadExcelJS();
+  const wb=new ExcelJS.Workbook();wb.creator='Сервис Запчасти';wb.created=new Date();
+  const GREEN='FF1E5C3A',BORDER='FFD9D9D9',BAND='FFF4F7F5',TOT='FFE9EFEB';
+  for(const sh of sheets){
+    const head=sh.head,rows=sh.rows,ws=wb.addWorksheet(sh.name.slice(0,31),{views:[{state:'frozen',ySplit:1,showGridLines:false}],properties:{defaultRowHeight:18}});
+    const kinds=head.map((h,i)=>xKind(h,rows.map(r=>r[i])));
+    ws.columns=head.map((h,i)=>{const k=kinds[i],len=Math.max(String(h).length,...rows.slice(0,400).map(r=>{const v=r[i];return v==null?0:k==='date'?10:typeof v==='number'?(k==='sum'||k==='int'?Math.round(v).toLocaleString('ru-RU').length:String(v.toFixed(2)).length+3):String(v).length}));
+      return{key:'c'+i,width:Math.min(46,Math.max(k==='text'?10:9,len+2))}});
+    const hr=ws.addRow(head);hr.height=30;
+    hr.eachCell(c=>{c.font={name:'Calibri',size:11,bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:GREEN}};
+      c.alignment={vertical:'middle',horizontal:'center',wrapText:true};c.border={top:{style:'thin',color:{argb:GREEN}},bottom:{style:'thin',color:{argb:GREEN}},left:{style:'thin',color:{argb:'FF2E7A50'}},right:{style:'thin',color:{argb:'FF2E7A50'}}}});
+    rows.forEach((r,ri)=>{const row=ws.addRow(r.map((v,i)=>v===''||v==null?null:kinds[i]==='date'?new Date(String(v).slice(0,10)+'T00:00:00Z'):v));
+      head.forEach((_,i)=>{const c=row.getCell(i+1),k=kinds[i];c.font={name:'Calibri',size:11,color:{argb:'FF262626'}};
+        c.border={bottom:{style:'thin',color:{argb:BORDER}},left:{style:'thin',color:{argb:BORDER}},right:{style:'thin',color:{argb:BORDER}}};
+        if(ri%2===1)c.fill={type:'pattern',pattern:'solid',fgColor:{argb:BAND}};
+        if(XF[k])c.numFmt=XF[k];c.alignment={vertical:'middle',horizontal:k==='text'?'left':k==='date'?'center':'right',indent:k==='date'?0:1}})});
+    const n=rows.length,last=n+1,tc=head.map((h,i)=>xTotal(h,kinds[i]));
+    if(n&&tc.some(Boolean)){const tr=ws.addRow(head.map(()=>null));tr.height=22;
+      head.forEach((h,i)=>{const c=tr.getCell(i+1),col=ws.getColumn(i+1).letter;
+        if(tc[i]){const sum=rows.reduce((t,r)=>t+(typeof r[i]==='number'?r[i]:0),0);c.value={formula:`SUBTOTAL(109,${col}2:${col}${last})`,result:Math.round(sum*100)/100};c.numFmt=XF[kinds[i]]}
+        c.font={name:'Calibri',size:11,bold:true,color:{argb:'FF1A1A1A'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:TOT}};
+        c.border={top:{style:'double',color:{argb:'FF7F9F8B'}},bottom:{style:'thin',color:{argb:BORDER}}};c.alignment={vertical:'middle',horizontal:tc[i]?'right':'left',indent:1}});
+      const fi=tc.findIndex(Boolean);if(fi!==0){tr.getCell(1).value='Итого';}}
+    ws.autoFilter={from:{row:1,column:1},to:{row:Math.max(1,last),column:head.length}};
+    ws.pageSetup={orientation:head.length>8?'landscape':'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:9,margins:{left:.4,right:.4,top:.5,bottom:.5,header:.3,footer:.3}};
+    ws.pageSetup.printTitlesRow='1:1';ws.headerFooter={oddFooter:`&L${sh.name}&RСтр. &P из &N`};
+  }
+  const buf=await wb.xlsx.writeBuffer();const url=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  const a=document.createElement('a');a.href=url;a.download=file;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000)}
+async function exportXlsx(name,cols,rows){
+  try{busy(1);const cs=cols.filter(c=>c.v);await writeXlsx(`${name}_${today()}.xlsx`,[{name:String(name).replace(/[\\/?*\[\]:]/g,' ').slice(0,31),head:cs.map(c=>c.x||String(c.t).replace(/<[^>]+>/g,'')),rows:rows.map(r=>cs.map(c=>{const v=c.v(r);return v==null?'':v}))}])}
+  catch(e){toast('Не удалось выгрузить: '+(e.message||e),true)}finally{busy(-1)}}
 /* butun ma'lumot bitta Excel faylga: har bo'lim alohida varaqda */
 async function fetchAll(t,sel,ord){let out=[],from=0;for(;;){let qy=sb.from(t).select(sel);for(const o of ord)qy=qy.order(o,{ascending:true});const r=await q(qy.range(from,from+999));out=out.concat(r);if(r.length<1000)break;from+=1000}return out}
 async function exportAll(btn){
@@ -491,12 +535,7 @@ async function exportAll(btn){
      ['Поставщики',['Поставщик','Страна','Контакт','Телефон','Срок доставки, дн.','Модели','Примечание'],S.suppliers.map(x=>[x.name,x.country||'',x.contact||'',x.phone||'',N(x.lead_days),S.products.filter(p=>p.supplier_id==x.id).map(p=>p.name).join(', '),x.note||''])],
      ['Модели',['Модель','Поставщик','Запчастей в программе','Запчастей по плану'],S.products.map(x=>[x.name,SU(x.supplier_id).name||'',S.parts.filter(p=>p.product_id==x.id).length,N(x.parts_planned)])],
      ['Курсы',['Дата','1$, сум','1€, сум','Источник $','Источник €'],rates.slice().reverse().map(r=>[D(r.day),N(r.usd),N(r.eur),r.source||'',r.eur_src||''])]];
-    const wb=XLSX.utils.book_new();
-    for(const[name,head,rows]of sheets){const ws=XLSX.utils.aoa_to_sheet([head,...rows]);
-      ws['!cols']=head.map((h,i)=>({wch:Math.min(48,Math.max(String(h).length+2,...rows.slice(0,300).map(r=>String(r[i]??'').length+1)))}));
-      ws['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:Math.max(rows.length,1),c:head.length-1}})};ws['!freeze']={xSplit:0,ySplit:1};
-      XLSX.utils.book_append_sheet(wb,ws,name)}
-    XLSX.writeFile(wb,`Сервис_Запчасти_все_данные_${today()}.xlsx`);
+    await writeXlsx(`Сервис_Запчасти_все_данные_${today()}.xlsx`,sheets.map(([name,head,rows])=>({name,head,rows})));
     toast(`Готово: ${sheets.length} листов — запчасти ${S.parts.length}, клиенты ${S.clients.length}, продажи ${items.length} строк, оплаты ${pays.length}`)}
   catch(e){toast('Не удалось выгрузить: '+(e.message||e),true)}
   finally{if(btn)btn.disabled=false}}
