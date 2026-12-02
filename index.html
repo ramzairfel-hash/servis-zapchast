@@ -247,6 +247,28 @@ nav a.inst{margin-top:8px;border-top:1px solid var(--line);color:var(--green-d)}
   .dlg footer .btn{flex:1 1 0;justify-content:center}
   .fg{grid-template-columns:1fr!important}
   nav a{min-height:44px}
+  /* zapchastlar: telefonda «+/−» qatori kerak emas (guruh ustunlari ko'rsatilmaydi) */
+  .pt thead tr.og{display:none}.pt thead tr.hd th{top:0}
+  /* sozlamalar: akkaunt kartochkasi — ism yuqorida, tugmalar pastda, ustma-ust tushmaydi */
+  .acct{flex-wrap:wrap;padding:12px}
+  .acct .who{flex:1 1 calc(100% - 60px);min-width:0}
+  .acct .who span{white-space:normal;overflow-wrap:anywhere}
+  .acct>.btn{flex:1 1 0;justify-content:center}
+  /* oyna pastidagi tugmalar ko'p bo'lsa — ikki qatorga, matn ustma-ust tushmaydi */
+  .dlg footer{flex-wrap:wrap}
+  .dlg footer .btn{flex:1 1 calc(50% - 4px);min-width:0;margin:0!important;white-space:normal;line-height:1.2}
+  /* kartochkadagi raqamlar: toq oxirgisi butun kenglikda */
+  .stats>div:last-child:nth-child(odd){grid-column:1/-1}
+  /* jadvallar ixchamroq: tor ekranda ham asosiy ustunlar sig'adi */
+  .grid{font-size:13px}
+  .grid td,.grid th{padding:4px 6px}
+  .grid th.rn,.grid td.rn{width:24px;min-width:24px;padding:0 2px;font-size:11px}
+  .pt td.nm{min-width:0;max-width:none}
+  .grid th{white-space:normal;line-height:1.15;vertical-align:bottom}
+  .nomob{display:none}
+  main #hg td{white-space:normal}main #hg td:last-child{min-width:0}
+  .grid td:not(.n):not(.rn){white-space:normal;max-width:none}
+  .pt tr.band td{white-space:normal;height:auto;padding-top:6px;padding-bottom:6px;line-height:1.3}
 }
 /* qo'lda kurs: $ va € bir xil qatorlarda, tugma maydon yonida */
 .rman{display:grid;grid-template-columns:minmax(0,180px) auto;gap:8px 8px;align-items:end;margin-top:10px}
@@ -759,11 +781,11 @@ R.parts=async m=>{
    {k:'en',og:1,t:'Description',c:'nm l2',f:p=>esc(p.name_en||''),v:p=>p.name_en||''},
    {k:'prod',hm:1,t:'Модель',f:p=>esc(p.product||''),v:p=>p.product||''},
    {k:'grp',hm:1,t:'Группа',f:p=>esc(p.grp?gname(p.grp):''),v:p=>p.grp||''},
-   {k:'name',t:'Наименование',c:'nm',f:p=>`<b>${esc(p.name)}</b>${p.code?`<small class="mo">${esc(codeList(p.code)[0]||'')}</small>`:''}`,v:p=>p.name},
+   {k:'name',t:'Наименование',c:'nm',f:p=>`<b>${esc(p.name)}</b>${p.code?`<small class="mo">${esc(codeList(p.code)[0])}</small>`:''}${p.price_uzs?`<small class="mo">${som(p.price_uzs)} сум</small>`:''}`,v:p=>p.name},
    {k:'qty',t:'Остаток',n:1,f:p=>p.qty,v:p=>p.qty},
    {k:'way',t:'В пути',n:1,f:p=>p.on_way||'',v:p=>p.on_way},
    {k:'ord',t:'Заказать',n:1,f:p=>p.to_order>0?`<span class="tag t-r">+${p.to_order}</span>`:'',v:p=>p.to_order},
-   {k:'price',t:'Цена, сум',n:1,ed:1,f:p=>`<input data-id="${p.id}" data-k="price_uzs" value="${som(p.price_uzs)}" inputmode="numeric" aria-label="Цена">`,v:p=>Number(p.price_uzs)},
+   {k:'price',hm:1,t:'Цена, сум',n:1,ed:1,f:p=>`<input data-id="${p.id}" data-k="price_uzs" value="${som(p.price_uzs)}" inputmode="numeric" aria-label="Цена">`,v:p=>Number(p.price_uzs)},
    /* og:2 — narx guruhi (+/−), «Цена, сум»dan keyin: EUR joriy/yangi, USD, vazn, kargo, Себест. Turkiya: EUR kiritiladi, USD o'zi hisoblanadi; Xitoy: USD to'g'ridan-to'g'ri kiritiladi */
    {k:'eurc',og:2,t:'Цена EUR (Текущ)',n:1,ed:p=>p.cargo_kind!=='cn',f:p=>p.cargo_kind==='cn'?'<span class="mut">—</span>':`<input data-id="${p.id}" data-k="price_eur_cur" value="${p.price_eur_cur??''}" inputmode="decimal" aria-label="Цена EUR текущая">`,v:p=>p.price_eur_cur==null?'':Number(p.price_eur_cur)},
    {k:'eurn',og:2,t:'Цена EUR (Новая)',n:1,ed:p=>p.cargo_kind!=='cn',f:p=>p.cargo_kind==='cn'?'<span class="mut">—</span>':`<input data-id="${p.id}" data-k="price_eur_new" value="${p.price_eur_new??''}" inputmode="decimal" aria-label="Цена EUR новая">`,v:p=>p.price_eur_new==null?'':Number(p.price_eur_new)},
@@ -779,7 +801,7 @@ R.parts=async m=>{
   const OGT={1:['Скрыть коды и переводы','Показать коды и переводы'],2:['Скрыть цены и себестоимость','Показать цены и себестоимость']};
   const ogH={1:false,2:false};const phone=isPhone();try{const a=localStorage.getItem('sz_og'),b=localStorage.getItem('sz_og2');ogH[1]=a==null?phone:a==='1';ogH[2]=b==null?phone:b==='1'}catch(e){}
   let cols=[];
-  const setCols=()=>{const v=all.filter(c=>!c.h&&!(phone&&c.hm));cols=[];const seen={};for(const c of v){if(c.og&&ogH[c.og]){if(!seen[c.og]){seen[c.og]=1;cols.push({k:'ogph'+c.og,ph:1,og:c.og,t:'',w:24,f:()=>''})}}else cols.push(c)}};setCols();
+  const setCols=()=>{const v=all.filter(c=>!c.h&&!(phone&&(c.hm||c.og)));cols=[];const seen={};for(const c of v){if(c.og&&ogH[c.og]){if(!seen[c.og]){seen[c.og]=1;cols.push({k:'ogph'+c.og,ph:1,og:c.og,t:'',w:24,f:()=>''})}}else cols.push(c)}};setCols();
   const edOf=(c,p)=>typeof c.ed==='function'?c.ed(p):!!c.ed;
   const gsort=(a,b)=>String(a||'я').localeCompare(String(b||'я'),'ru',{numeric:true});
   m.innerHTML=`<h1>Запчасти</h1>
@@ -1007,8 +1029,8 @@ async function openOrder(id){
 R.sales=async m=>{
   const[,sales]=await Promise.all([loadAll(),q(sb.from('sales').select('*,sale_items(qty,price_uzs,cost_usd,part_id)').order('sale_date',{ascending:false}).order('id',{ascending:false}).limit(500))]);
   let f={k:'',c:'',s:''};
-  const all=[{t:'№',h:1,f:s=>s.id,v:s=>s.id},{t:'Дата',f:s=>dt(s.sale_date),v:s=>s.sale_date},{t:'Клиент',f:s=>esc(clientById(s.client_id)?.name||''),v:s=>clientById(s.client_id)?.name||''},
-   {t:'Тип',f:s=>s.kind==='garantiya'?'<span class="tag t-a">Гарантия G1</span>':'<span class="tag t-g">Платная</span>',v:s=>s.kind},
+  const all=[{t:'№',h:1,f:s=>s.id,v:s=>s.id},{t:'Дата',f:s=>dt(s.sale_date),v:s=>s.sale_date},{t:'Клиент',f:s=>esc(clientById(s.client_id)?.name||'')+(s.kind==='garantiya'?'<small class="mo">Гарантия G1</small>':''),v:s=>clientById(s.client_id)?.name||''},
+   {t:'Тип',hm:1,f:s=>s.kind==='garantiya'?'<span class="tag t-a">Гарантия G1</span>':'<span class="tag t-g">Платная</span>',v:s=>s.kind},
    {t:'Запчасти',hm:1,f:s=>esc(s.sale_items.map(i=>`${partById(i.part_id)?.name||''} ×${i.qty}`).join(', ')),v:s=>s.sale_items.map(i=>`${partById(i.part_id)?.name||''} x${i.qty}`).join(', ')},
    {t:'Сумма, сум',n:1,f:s=>som(s.total_uzs),v:s=>Number(s.total_uzs)},{t:'Курс',h:1,n:1,f:s=>rt(s.usd_rate),v:s=>Number(s.usd_rate)},
    {t:'Сумма $',h:1,n:1,f:s=>s.usd_rate?usd(s.total_uzs/s.usd_rate):'',v:s=>s.usd_rate?Math.round(s.total_uzs/s.usd_rate*100)/100:''},{t:'Примечание',hm:1,f:s=>esc([s.kotyol,s.note].filter(Boolean).join(' · ')),v:s=>[s.kotyol,s.note].filter(Boolean).join(' · ')},{t:'Кто',h:1,f:s=>esc(who(s.created_by)),v:s=>who(s.created_by)}];
@@ -1047,7 +1069,7 @@ function newSale(kind,clientId){
 function openSale(s){
   const c=clientById(s.client_id);
   const ov=dialog(`${s.kind==='garantiya'?'Гарантия':'Продажа'} №${s.id}`,`<p>${esc(c?.name||'')} · ${dt(s.sale_date)} · курс ${rt(s.usd_rate)}${s.kotyol?` · Котёл: ${esc(s.kotyol)}`:''}${s.note?` · ${esc(s.note)}`:''}</p>
-   ${grid([{t:'Запчасть',f:i=>esc(partById(i.part_id)?.name||'')},{t:'Кол-во',n:1,f:i=>i.qty},{t:'Цена, сум',n:1,f:i=>som(i.price_uzs)},{t:'Сумма, сум',n:1,f:i=>som(i.qty*i.price_uzs)},{t:'Себест. $',n:1,f:i=>usd(i.cost_usd)}],s.sale_items,{foot:['Итого',s.sale_items.reduce((a,i)=>a+i.qty,0),'',som(s.total_uzs),usd(s.sale_items.reduce((a,i)=>a+i.qty*(Number(i.cost_usd)||0),0))]})}`);
+   ${grid([{t:'Запчасть',f:i=>esc(partById(i.part_id)?.name||'')},{t:'Кол-во',n:1,f:i=>i.qty},{t:'Цена, сум',n:1,f:i=>som(i.price_uzs)},{t:'Сумма, сум',n:1,f:i=>som(i.qty*i.price_uzs)},{t:'Себест. $',hm:1,n:1,f:i=>usd(i.cost_usd)}],s.sale_items,{foot:['Итого',s.sale_items.reduce((a,i)=>a+i.qty,0),'',som(s.total_uzs),usd(s.sale_items.reduce((a,i)=>a+i.qty*(Number(i.cost_usd)||0),0))]})}`);
   if(mgr()){const b=document.createElement('button');b.className='btn dan';b.textContent="Удалить (ошибочная запись)";b.style.marginRight='auto';ov.querySelector('footer').prepend(b);
     b.onclick=()=>confirmDlg("Удаление записи","Запчасти вернутся на склад, долг клиента уменьшится, и ему в Telegram уйдёт сообщение об исправлении.",async()=>{const inCard=document.querySelectorAll('.ov').length>2;await q(sb.from('sales').delete().eq('id',s.id));ov.remove();toast("Удалено");await loadAll(true);if(inCard)openClient(s.client_id);render()})}
 }
@@ -1103,7 +1125,7 @@ async function openClient(id){
    ${c.tg_chat_id?`<div class="cmd"><span class="mut">Telegram:</span><button class="btn sm" id="cM">Написать</button><button class="btn sm" id="cR">Напомнить о долге</button>
      <button class="btn sm" id="cT">${c.tg_enabled?'Выключить уведомления':'Включить уведомления'}</button><button class="btn sm dan" id="cU">Отключить</button></div>`:''}
    ${link&&!c.tg_chat_id?`<p class="mut" style="font-size:12px">Отправьте ссылку клиенту — он нажмёт «Start» и подключится: <code>${esc(link)}</code></p>`:''}
-   ${open.length?`<h2>Гарантийные запчасти к возврату (G1)</h2>${grid([{t:'Дата',f:g=>dt(g.sale_date)},{t:'Запчасть',f:g=>esc(g.part_name)},{t:'Котёл',f:g=>esc(g.kotyol||'')},{t:'Выдано',n:1,f:g=>g.qty},{t:'Возвращено',n:1,f:g=>g.returned},{t:'',f:g=>`<button class="btn sm" data-ret="${g.sale_item_id}" data-max="${g.qty-g.returned}">Старая возвращена</button>`}],open)}<br>`:''}
+   ${open.length?`<h2>Гарантийные запчасти к возврату (G1)</h2>${grid([{t:'Дата',f:g=>dt(g.sale_date)},{t:'Запчасть',f:g=>esc(g.part_name)},{t:'Котёл',hm:1,f:g=>esc(g.kotyol||'')},{t:'Выдано',n:1,f:g=>g.qty},{t:'Возвращено',n:1,f:g=>g.returned},{t:'',f:g=>`<button class="btn sm" data-ret="${g.sale_item_id}" data-max="${g.qty-g.returned}">Старая возвращена</button>`}],open)}<br>`:''}
    <h2>История операций</h2>${grid([{t:'Дата',f:o=>dt(o.d)},{t:'Тип',f:o=>o.k},{t:'Детали',f:o=>esc(o.x)},{t:'Получил, сум',n:1,f:o=>o.p?som(o.p):''},{t:'Оплатил, сум',n:1,f:o=>o.m?som(o.m):''},{t:'Курс',n:1,f:o=>rt(o.r)},{t:'Остаток долга',n:1,f:o=>`<b>${som(o.b)}</b>`},{t:'',f:o=>o.pid&&admin()?`<button class="btn sm dan" data-dp="${o.pid}" aria-label="Удалить">×</button>`:''}],ops,{empty:'Операций пока нет',rowAttr:o=>o.sale?`class="click" data-os="${o.sale.id}"`:''})}`);
   ov.querySelectorAll('[data-os]').forEach(tr=>tr.onclick=e=>{if(e.target.closest('button'))return;openSale(sales.find(x=>x.id==tr.dataset.os))});
   ov.querySelector('#cS').onclick=()=>newSale('pullik',c.id);ov.querySelector('#cG').onclick=()=>newSale('garantiya',c.id);ov.querySelector('#cP').onclick=()=>newPayment(c.id);ov.querySelector('#cE').onclick=()=>editClient(c);
@@ -1264,7 +1286,7 @@ async function historyCard(box){
       return{...d,items,at:items[0].at,user:uid?(users.find(u=>u.id===uid)?.full_name||'Сотрудник'):'Система'}});draw()};
   const draw=()=>{const s=f.s.toLowerCase().trim();shown=groups.filter(g=>(!f.sec||g.sec===f.sec)&&(!s||(g.text+' '+g.user+' '+g.sec).toLowerCase().includes(s)));
     const tm=a=>new Date(a).toLocaleString('ru-RU',{timeZone:'Asia/Tashkent',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
-    $('#hList').innerHTML=grid([{t:'Время',f:g=>tm(g.at)},{t:'Сотрудник',f:g=>esc(g.user)},{t:'Раздел',f:g=>esc(g.sec)},{t:'Действие',f:g=>H_OP[g.op]||''},{t:'Что сделано',f:g=>`<span class="hcar">▸</span> ${esc(g.text)}`}],shown,
+    $('#hList').innerHTML=grid([{t:'Время',f:g=>tm(g.at)},{t:'Сотрудник',f:g=>esc(g.user)},{t:'Раздел',hm:1,f:g=>esc(g.sec)},{t:'Действие',hm:1,f:g=>H_OP[g.op]||''},{t:'Что сделано',f:g=>`<span class="hcar">▸</span> ${esc(g.text)}`}],shown,
       {rowAttr:g=>`class="click" data-h="${shown.indexOf(g)}" aria-expanded="false"`,empty:'За этот период действий нет',id:'hg'})
       +(more?`<div style="margin-top:8px"><button class="btn" id="hMore">Показать ещё</button> <span class="mut" style="font-size:12px">показаны последние ${f.lim} записей</span></div>`:'');
     $('#hMore')?.addEventListener('click',()=>{f.lim+=500;load()})};
@@ -1315,10 +1337,10 @@ R.set=async m=>{
     <div class="navopt" role="radiogroup" aria-label="Где показывать меню">
      <label><input type="radio" name="navpos" value="left" ${navPref().pos==='left'?'checked':''}><span><b>Слева</b><br><span class="mut" style="font-size:12px">Список разделов сбоку</span><span class="pv l"><i></i></span></span></label>
      <label><input type="radio" name="navpos" value="bottom" ${navPref().pos==='bottom'?'checked':''}><span><b>Внизу</b><br><span class="mut" style="font-size:12px">Разделы — вкладками внизу экрана</span><span class="pv b"><i></i></span></span></label></div>
-    <p class="mut" style="font-size:12px;margin:8px 0 0">Нажмите на «З» в левом верхнем углу — меню скроется или появится. Выбор запоминается на этом компьютере.</p></div>
+    <p class="mut nomob" style="font-size:12px;margin:8px 0 0">Нажмите на «З» в левом верхнем углу — меню скроется или появится. Выбор запоминается на этом компьютере.</p></div>
   </div>
   ${admin()?`<div class="card" style="margin-bottom:12px"><div class="row"><h2 style="flex:1;margin:0">Сотрудники</h2><button class="btn pri" id="uAdd">+ Добавить сотрудника</button></div><br>
-   ${grid([{t:'Имя',f:u=>esc(u.full_name)},{t:'Логин',f:u=>esc(u.login)},{t:'Роль',f:u=>`<span class="tag ${u.role==='admin'?'t-g':u.role==='rukovoditel'?'t-b':'t-n'}">${roleName(u.role)}</span>`},{t:'Статус',f:u=>u.active?'Активен':'<span class="red">Заблокирован</span>'},
+   ${grid([{t:'Имя',f:u=>esc(u.full_name)+`<small class="mo">${roleName(u.role)}${u.active?'':' · заблокирован'}</small>`},{t:'Логин',hm:1,f:u=>esc(u.login)},{t:'Роль',hm:1,f:u=>`<span class="tag ${u.role==='admin'?'t-g':u.role==='rukovoditel'?'t-b':'t-n'}">${roleName(u.role)}</span>`},{t:'Статус',hm:1,f:u=>u.active?'Активен':'<span class="red">Заблокирован</span>'},
      {t:'',f:u=>`<button class="btn sm" data-ed="${u.id}">Изменить</button> `+(u.id===S.me.id?'<span class="mut">вы</span>':`<button class="btn sm" data-ac="${u.id}">${u.active?'Заблокировать':'Разблокировать'}</button> <button class="btn sm dan" data-du="${u.id}" aria-label="Удалить" title="Удалить">×</button>`)}],users)}</div>`:''}
 
   ${mgr()?'<div id="histBox"></div>':''}`;
