@@ -1199,14 +1199,20 @@ function importParts(){
 }
 
 R.orders=async m=>{
-  const[,orders]=await Promise.all([loadAll(),q(sb.from('orders').select('*,suppliers(name),order_items(qty,cost_usd)').order('order_date',{ascending:false}).order('id',{ascending:false}).limit(300))]);
+  const[,orders]=await Promise.all([loadAll(),q(sb.from('orders').select('*,suppliers(name),order_items(qty,cost_usd,part_id)').order('order_date',{ascending:false}).order('id',{ascending:false}).limit(300))]);
   const st={zakaz:['Заказано','t-b'],yolda:['В пути','t-a'],keldi:['Получено','t-g'],bekor:['Отменён','t-n']};
   const cols=[{t:'№',f:o=>o.id,v:o=>o.id},{t:'Дата',f:o=>dt(o.order_date),v:o=>o.order_date},{t:'Поставщик',f:o=>esc(o.suppliers?.name||''),v:o=>o.suppliers?.name||''},
    {t:'Статус',f:o=>`<span class="tag ${st[o.status][1]}">${st[o.status][0]}</span>`,v:o=>o.status},{t:'Штук',n:1,f:o=>o.order_items.reduce((a,i)=>a+i.qty,0)},
    {t:'Сумма $',hm:1,n:1,f:o=>usd(o.order_items.reduce((a,i)=>a+i.qty*(Number(i.cost_usd)||0),0)),v:o=>o.order_items.reduce((a,i)=>a+i.qty*(Number(i.cost_usd)||0),0)},
    {t:'Получено',hm:1,f:o=>dt(o.arrive_date)},{t:'Примечание',hm:1,f:o=>esc(o.note||'')}];
-  m.innerHTML=`<h1>Заказы / Приход</h1><div class="cmd"><button class="btn pri" id="newO">+ Новый заказ</button><button class="btn" id="impO" data-keep>Загрузить из Excel</button><button class="btn" id="expO" data-keep title="Бланк заказа: все запчасти — впишите «Кол-во» и загрузите обратно">Выгрузить в Excel</button><span class="mut">Откройте заказ и нажмите «Получено» — запчасти попадут на склад.</span></div>${grid(cols,orders,{rowAttr:o=>`class="click" data-o="${o.id}"`,empty:'Заказов пока нет'})}`;
-  m.querySelectorAll('[data-o]').forEach(tr=>tr.onclick=()=>openOrder(Number(tr.dataset.o)));$('#newO').onclick=()=>newOrder();$('#impO').onclick=()=>importOrderDlg();$('#expO').onclick=()=>exportOrderBlank();
+  m.innerHTML=`<h1>Заказы / Приход</h1><div class="cmd"><button class="btn pri" id="newO">+ Новый заказ</button><button class="btn" id="impO" data-keep>Загрузить из Excel</button><button class="btn" id="expO" data-keep title="Заказы, как на этой странице, и их состав">Выгрузить в Excel</button><span class="mut">Откройте заказ и нажмите «Получено» — запчасти попадут на склад.</span></div>${grid(cols,orders,{rowAttr:o=>`class="click" data-o="${o.id}"`,empty:'Заказов пока нет'})}`;
+  m.querySelectorAll('[data-o]').forEach(tr=>tr.onclick=()=>openOrder(Number(tr.dataset.o)));$('#newO').onclick=()=>newOrder();$('#impO').onclick=()=>importOrderDlg();$('#expO').onclick=async()=>{try{busy(1);const ST={zakaz:'Заказано',yolda:'В пути',keldi:'Получено',bekor:'Отменён'};
+    const sum=o=>Math.round(o.order_items.reduce((a,i)=>a+i.qty*(Number(i.cost_usd)||0),0)*100)/100;
+    const lines=[];for(const o of orders)for(const i of o.order_items){const p=partById(i.part_id);lines.push([o.id,o.order_date,o.suppliers?.name||'',ST[o.status]||'',grpName(p?.grp),codeList(p?.code)[0]||'',codeList(p?.mfg_code)[0]||'',p?.name||'',i.qty,i.cost_usd==null?'':Number(i.cost_usd),Math.round(i.qty*(Number(i.cost_usd)||0)*100)/100])}
+    /* sahifadagi zakazlar ro'yxati va har bir zakaz tarkibi — ikki varaq */
+    await writeXlsx(`Заказы_${today()}.xlsx`,[{name:'Заказы',head:['№','Дата','Поставщик','Статус','Штук','Сумма $','Получено','Примечание'],rows:orders.map(o=>[o.id,o.order_date,o.suppliers?.name||'',ST[o.status]||'',o.order_items.reduce((a,i)=>a+i.qty,0),sum(o),o.arrive_date||'',o.note||''])},
+      {name:'Состав заказов',head:['№ заказа','Дата','Поставщик','Статус','Группа','Part Code','Manufacturing Code','Наименование','Кол-во','Себест. $','Сумма $'],rows:lines}])}
+    catch(e){toast('Не удалось выгрузить: '+(e.message||e),true)}finally{busy(-1)}};
   /* Excel faylini sahifaning istalgan joyiga sudrab tashlash ham mumkin */
   m.ondragover=e=>{if([...(e.dataTransfer?.types||[])].includes('Files'))e.preventDefault()};m.ondrop=e=>{const fl=e.dataTransfer?.files?.[0];if(!fl)return;e.preventDefault();orderFromFile(fl)};
 };
@@ -1396,7 +1402,7 @@ function orderCatalog({supId,preset,order,missing,after}={}){
     <label class="f ocs">Примечание<input id="c_n" value="${edit?esc(order.note||''):''}"></label></div>
    <div class="row ocb"><label class="row" style="gap:6px"><input type="checkbox" id="c_only" style="min-height:0"> Только выбранные</label>
     <button type="button" class="btn sm" id="c_rec" title="Вписать рекомендуемое количество (запас на ${S.parts[0]?.stock_months||3} мес.) там, где пусто">Заполнить рекомендуемым</button>
-    <button type="button" class="btn sm" id="c_clr">Очистить выбор</button><span class="sp"></span><span class="mut" style="font-size:12px">Впишите количество у нужных запчастей · Enter — вниз</span></div>
+    <button type="button" class="btn sm" id="c_clr">Очистить выбор</button><button type="button" class="btn sm" id="c_exp" title="Каталог с вписанным количеством — можно дополнить в Excel и загрузить обратно">Выгрузить в Excel</button><span class="sp"></span><span class="mut" style="font-size:12px">Впишите количество у нужных запчастей · Enter — вниз</span></div>
    <div class="gridwrap occ"><table class="grid pt oc"><thead><tr><th class="rn"></th><th>Part Code</th><th>Наименование</th><th class="hm">Модель</th><th class="n hm">Остаток</th><th class="n hm">В пути</th><th class="n" title="Рекомендуется заказать">Реком.</th><th class="n">Кол-во</th><th class="n hm">Себест. $</th><th class="n hm">Сумма $</th></tr></thead><tbody id="c_b"></tbody></table></div>
    <div class="xfoot" id="c_sum"></div>`,
    {size:'xl',ok:edit?'Сохранить изменения':'Сохранить заказ',onOk:async ov=>{
@@ -1448,6 +1454,7 @@ function orderCatalog({supId,preset,order,missing,after}={}){
   ov.querySelector('#c_sup').onchange=e=>{f.sup=e.target.value;draw()};ov.querySelector('#c_grp').onchange=e=>{f.grp=e.target.value;draw()};
   ov.querySelector('#c_s').oninput=e=>{f.s=e.target.value;draw()};ov.querySelector('#c_only').onchange=e=>{f.only=e.target.checked;draw()};
   ov.querySelector('#c_rec').onclick=()=>{let n=0;for(const p of list())if(p.to_order>0&&!(qty.get(p.id)>0)){qty.set(p.id,p.to_order);n++}draw();toast(n?`Вписано рекомендуемое количество: ${n} ${plural(n,'позиция','позиции','позиций')}`:'Рекомендуемых к заказу запчастей здесь нет')};
+  ov.querySelector('#c_exp').onclick=()=>exportOrderBlank(list(),qty,costOf);
   ov.querySelector('#c_clr').onclick=()=>{if(!qty.size)return;confirmDlg('Очистить выбор','Убрать количество у всех запчастей?',async()=>{qty.clear();draw()},'Да, очистить')};
   draw();
   if(preset?.length&&!edit){f.only=true;ov.querySelector('#c_only').checked=true;draw()}
@@ -1470,7 +1477,8 @@ function importOrderDlg(){
   const ov=dialog('Заказ из Excel',`<label class="drop" tabindex="0"><input type="file" accept=".xlsx,.xls,.csv" hidden id="d_f">
      <svg viewBox="0 0 24 24" width="40" height="40" fill="currentColor" aria-hidden="true"><path d="M12 3l5 5h-3v6h-4V8H7l5-5zM5 17h14v2H5z"/></svg>
      <b>Перетащите файл Excel сюда</b><span class="mut">или нажмите, чтобы выбрать файл</span></label>
-   <p class="mut" style="font-size:12px;margin-bottom:0">Нужны столбцы «Part Code» (или «Manufacturing Code» / «Наименование») и «Кол-во». Удобнее всего — скачать бланк кнопкой «Выгрузить в Excel», вписать количество и загрузить сюда.</p>`,{size:'sm'});
+   <p class="mut" style="font-size:12px;margin-bottom:0">Нужны столбцы «Part Code» (или «Manufacturing Code» / «Наименование») и «Кол-во». Удобнее всего — <a href="#" id="d_bl">скачать бланк</a> (все запчасти), вписать количество и загрузить сюда.</p>`,{size:'sm'});
+  ov.querySelector('#d_bl').onclick=e=>{e.preventDefault();exportOrderBlank()};
   const z=ov.querySelector('.drop'),fi=ov.querySelector('#d_f');
   const go=async file=>{if(!file)return;if(!/\.(xlsx|xls|csv)$/i.test(file.name)){toast('Нужен файл Excel (.xlsx, .xls или .csv)',true);return}if(await orderFromFile(file))ov.remove()};
   fi.onchange=()=>{go(fi.files[0]);fi.value=''};
@@ -1479,12 +1487,12 @@ function importOrderDlg(){
   ['dragleave','drop'].forEach(t=>z.addEventListener(t,e=>{e.preventDefault();z.classList.remove('on')}));
   z.addEventListener('drop',e=>go(e.dataTransfer?.files?.[0]))}
 /* bланк: barcha zapchastlar — Excel'da «Кол-во» to'ldiriladi va «Загрузить из Excel» bilan qaytariladi */
-function exportOrderBlank(){
+function exportOrderBlank(parts,qty,costOf){
   const gsort=(a,b)=>String(a||'я').localeCompare(String(b||'я'),'ru',{numeric:true});
-  const rows=S.parts.filter(p=>p.active).sort((a,b)=>gsort(a.grp,b.grp)||String(a.name).localeCompare(String(b.name),'ru'));
+  const rows=(parts||S.parts.filter(p=>p.active)).slice().sort((a,b)=>gsort(a.grp,b.grp)||String(a.name).localeCompare(String(b.name),'ru'));
   const sup=p=>S.suppliers.find(s=>s.id===supOfPart(p))?.name||'';
   exportXlsx('Бланк_заказа',[{t:'Поставщик',v:sup},{t:'Группа',v:p=>grpName(p.grp)},{t:'Part Code',v:p=>codeList(p.code)[0]||''},{t:'Manufacturing Code',v:p=>codeList(p.mfg_code)[0]||''},{t:'Наименование',v:p=>p.name},
-    ...(S.products.length>1?[{t:'Модель',v:p=>p.product||''}]:[]),{t:'Остаток',v:p=>p.qty},{t:'В пути',v:p=>p.on_way||''},{t:'Рекомендуется',v:p=>p.to_order>0?p.to_order:''},{t:'Кол-во',v:()=>''},{t:'Себест. $',v:p=>p.sebest_usd??p.cost_usd??''}],rows)}
+    ...(S.products.length>1?[{t:'Модель',v:p=>p.product||''}]:[]),{t:'Остаток',v:p=>p.qty},{t:'В пути',v:p=>p.on_way||''},{t:'Рекомендуется',v:p=>p.to_order>0?p.to_order:''},{t:'Кол-во',v:p=>qty?.get(p.id)||''},{t:'Себест. $',v:p=>(costOf?costOf(p):p.sebest_usd??p.cost_usd)??''}],rows)}
 /* zakazni ko'rish: «Запчасти»dagidek kataloglar (guruhlar) bo'yicha, guruh bosilsa ochiladi/yopiladi */
 async function openOrder(id){
   const o=await q(sb.from('orders').select('*,suppliers(name),order_items(id,qty,cost_usd,part_id)').eq('id',id).single());
