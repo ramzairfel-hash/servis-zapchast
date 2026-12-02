@@ -248,6 +248,15 @@ button.logo:focus-visible{outline:2px solid #fff;outline-offset:1px}
 .navopt .pv.l i{left:0;top:0;bottom:0;width:26%;border-right:2px solid var(--green)}
 .navopt .pv.b i{left:0;right:0;bottom:0;height:10px;border-top:2px solid var(--green)}
 @media(max-width:820px){.xbtn span{display:none}.xbtn{padding:4px 6px;flex:none}.suite .logo span{display:none}.suite .logo,.suite #themeBtn,.suite #logoutBtn,.suite .menu-btn{flex:none}.suite .rate{min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+
+/* statuslar va belgilar — hamma joyda oddiy matn: rangsiz, fonsiz, yorqin emas.
+   Qizil faqat xato xabarlari va oynalardagi ogohlantirishlarda qoladi */
+.tag,.t-g,.t-r,.t-a,.t-b,.t-n{color:inherit!important;background:none!important;font-weight:400!important}
+.grid .red,.grid .grn,.lst .red,.lst .grn,.stats .red,.kpi .red,.kpi .grn{color:inherit!important}
+.chip.warn{color:inherit;border-color:var(--line2)}
+.chip.warn.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.chip.warn.on b{color:#fff}
+.ov .grid.lines .red{color:var(--red)!important;font-weight:600}
 </style>
 <script>try{const t=localStorage.getItem('sz_theme');if(t)document.documentElement.dataset.theme=t;else if(matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.dataset.theme='dark'}catch(e){}</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -320,11 +329,15 @@ function errText(e){const c=e?.code,m=String(e?.message||e||'');
 /* q: xato bir marta ko'rsatiladi (shown=true), dialog uni qayta ko'rsatmaydi */
 /* server bilan aloqa paytida sichqoncha "kutish" ko'rinishida bo'ladi */
 let busyN=0;const busy=d=>{busyN=Math.max(0,busyN+d);document.documentElement.style.cursor=busyN>0?'progress':''};
-async function q(p){busy(1);let r;try{r=await p}finally{busy(-1)}const{data,error}=r;if(error){const er=new Error(errText(error));er.shown=true;toast(er.message,true);throw er}return data}
+/* sessiya eskirsa (token topilmadi / JWT eskirdi) — bir marta xabar va kirish oynasi */
+let expiredShown=false;
+function sessionExpired(){if(expiredShown)return;expiredShown=true;S.me=null;sb.auth.signOut().catch(()=>{});document.querySelectorAll('.ov').forEach(o=>o.remove());toast('Сессия истекла — войдите снова',true);showLogin()}
+const isAuthErr=e=>{const m=String(e?.message||e||'');return e?.status===401||e?.code==='PGRST301'||/JWT expired|invalid JWT|refresh token|session not found|session_not_found/i.test(m)};
+async function q(p){busy(1);let r;try{r=await p}finally{busy(-1)}const{data,error}=r;if(error){if(isAuthErr(error)){sessionExpired();const er=new Error('Сессия истекла');er.shown=true;throw er}const er=new Error(errText(error));er.shown=true;toast(er.message,true);throw er}return data}
 async function fn(name,body){busy(1);try{return await fn0(name,body)}finally{busy(-1)}}
 async function fn0(name,body){const{data:{session}}=await sb.auth.getSession();
   const r=await fetch(`${SB_URL}/functions/v1/${name}`,{method:'POST',headers:{'Content-Type':'application/json',apikey:SB_KEY,Authorization:'Bearer '+(session?.access_token||SB_KEY)},body:JSON.stringify(body||{})});
-  const j=await r.json().catch(()=>({}));if(!r.ok||j.error){throw new Error(j.error||('Ошибка '+r.status))}return j}
+  const j=await r.json().catch(()=>({}));if(r.status===401&&session){sessionExpired();throw new Error('Сессия истекла')}if(!r.ok||j.error){throw new Error(j.error||('Ошибка '+r.status))}return j}
 
 const S={me:null,rate:null,parts:[],clients:[],suppliers:[],products:[],page:'dash',bot:null};
 const ICON={
@@ -342,8 +355,10 @@ const PAGES=[['dash','Главная'],['parts','Запчасти'],['orders','�
 async function boot(){
   const{data:{session}}=await sb.auth.getSession();
   if(!session){return showLogin()}
-  const{data:me}=await sb.from('profiles').select('*').eq('id',session.user.id).maybeSingle();
+  const{data:me,error:meErr}=await sb.from('profiles').select('*').eq('id',session.user.id).maybeSingle();
+  if(meErr){await sb.auth.signOut().catch(()=>{});if(!isAuthErr(meErr))toast(errText(meErr),true);return showLogin()}
   if(!me||!me.active){await sb.auth.signOut();toast("Ваша учётная запись отключена",true);return showLogin()}
+  expiredShown=false;
   S.me=me;$('#login').classList.add('hidden');$('#shell').classList.remove('hidden');
   $('#meBox').textContent=`${me.full_name} · ${roleName(me.role)}`;
   renderNav();ensureRate();if(!S.bot)fn('bot',{action:'info'}).then(b=>S.bot=b).catch(()=>{});
@@ -361,7 +376,7 @@ $('#setupForm').addEventListener('submit',async e=>{e.preventDefault();
   try{const login=$('#suLogin').value.trim().toLowerCase();
     await fn('users',{action:'bootstrap',setup_code:$('#suCode').value,full_name:$('#suName').value,login,password:$('#suPass').value});
     await sb.auth.signInWithPassword({email:`${login}@${DOMAIN}`,password:$('#suPass').value});boot()}catch(err){toast(err.message,true)}});
-$('#logoutBtn').onclick=async()=>{await sb.auth.signOut();location.hash='';location.reload()};
+$('#logoutBtn').onclick=async()=>{S.me=null;await sb.auth.signOut();location.hash='';location.reload()};
 $('#menuBtn').onclick=()=>$('#nav').classList.toggle('open');
 /* menyu: «З» bosilganda ochiladi/yopiladi; joyi (chapda yoki pastda) shu qurilmada eslab qolinadi */
 const navPref=()=>{let v={pos:'left',closed:false};try{v.pos=localStorage.getItem('sz_navpos')==='bottom'?'bottom':'left';v.closed=localStorage.getItem('sz_navc')==='1'}catch(e){}return v};
@@ -980,7 +995,7 @@ R.set=async m=>{
    <div class="card"><h2>Меню</h2>
     <div class="navopt" role="radiogroup" aria-label="Где показывать меню">
      <label><input type="radio" name="navpos" value="left" ${navPref().pos==='left'?'checked':''}><span><b>Слева</b><br><span class="mut" style="font-size:12px">Список разделов сбоку</span><span class="pv l"><i></i></span></span></label>
-     <label><input type="radio" name="navpos" value="bottom" ${navPref().pos==='bottom'?'checked':''}><span><b>Внизу, как в Excel</b><br><span class="mut" style="font-size:12px">Разделы — вкладки листов внизу</span><span class="pv b"><i></i></span></span></label></div>
+     <label><input type="radio" name="navpos" value="bottom" ${navPref().pos==='bottom'?'checked':''}><span><b>Внизу</b><br><span class="mut" style="font-size:12px">Разделы — вкладками внизу экрана</span><span class="pv b"><i></i></span></span></label></div>
     <p class="mut" style="font-size:12px;margin:8px 0 0">Нажмите на «З» в левом верхнем углу — меню скроется или появится. Выбор запоминается на этом компьютере.</p></div>
    <div class="card"><h2>Все данные в Excel</h2>
     <p class="mut" style="margin-top:-4px">Один файл, каждый раздел — отдельный лист: запчасти, клиенты, продажи, оплаты, заказы, возвраты гарантии, инвентаризация, поставщики, модели, курсы.</p>
@@ -991,7 +1006,7 @@ R.set=async m=>{
      {t:'',f:u=>`<button class="btn sm" data-ed="${u.id}">Изменить</button> `+(u.id===S.me.id?'<span class="mut">вы</span>':`<button class="btn sm" data-ac="${u.id}">${u.active?'Заблокировать':'Разблокировать'}</button> <button class="btn sm dan" data-du="${u.id}" aria-label="Удалить" title="Удалить">×</button>`)}],users)}</div>`:''}
 `;
   $('#myPw').onclick=()=>$('#meBox').click();
-  m.querySelectorAll('input[name=navpos]').forEach(r=>r.onchange=()=>{try{localStorage.setItem('sz_navpos',r.value);localStorage.setItem('sz_navc','0')}catch(_){}applyNav();toast(r.value==='bottom'?'Меню теперь внизу, как листы в Excel':'Меню теперь слева')});
+  m.querySelectorAll('input[name=navpos]').forEach(r=>r.onchange=()=>{try{localStorage.setItem('sz_navpos',r.value);localStorage.setItem('sz_navc','0')}catch(_){}applyNav();toast(r.value==='bottom'?'Меню теперь внизу':'Меню теперь слева')});
   $('#expAll2').onclick=e=>exportAll(e.currentTarget);
   /* akkauntni tahrirlash: admin — istalgan xodimni (ism, login, rol, parol); boshqalar — o'zini (ism, login, parol) */
   const editAcc=u=>{const self=u.id===S.me.id,canRole=admin()&&!self;
@@ -1023,7 +1038,7 @@ R.set=async m=>{
   }
 };
 
-sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'){S.me=null}});
+sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'&&S.me){S.me=null;if(!$('#shell').classList.contains('hidden'))sessionExpired()}});
 boot();
 }
 </script>
