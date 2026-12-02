@@ -1036,9 +1036,6 @@ R.set=async m=>{
      <label><input type="radio" name="navpos" value="left" ${navPref().pos==='left'?'checked':''}><span><b>Слева</b><br><span class="mut" style="font-size:12px">Список разделов сбоку</span><span class="pv l"><i></i></span></span></label>
      <label><input type="radio" name="navpos" value="bottom" ${navPref().pos==='bottom'?'checked':''}><span><b>Внизу</b><br><span class="mut" style="font-size:12px">Разделы — вкладками внизу экрана</span><span class="pv b"><i></i></span></span></label></div>
     <p class="mut" style="font-size:12px;margin:8px 0 0">Нажмите на «З» в левом верхнем углу — меню скроется или появится. Выбор запоминается на этом компьютере.</p></div>
-   <div class="card"><h2>Все данные в Excel</h2>
-    <p class="mut" style="margin-top:-4px">Один файл, каждый раздел — отдельный лист: запчасти, клиенты, продажи, оплаты, заказы, возвраты гарантии, инвентаризация, поставщики, модели, курсы.</p>
-    <button class="btn pri" id="expAll2">Выгрузить всё в Excel</button></div>
   </div>
   ${admin()?`<div class="card" style="margin-bottom:12px"><div class="row"><h2 style="flex:1;margin:0">Сотрудники</h2><button class="btn pri" id="uAdd">+ Добавить сотрудника</button></div><br>
    ${grid([{t:'Имя',f:u=>esc(u.full_name)},{t:'Логин',f:u=>esc(u.login)},{t:'Роль',f:u=>`<span class="tag ${u.role==='admin'?'t-g':u.role==='rukovoditel'?'t-b':'t-n'}">${roleName(u.role)}</span>`},{t:'Статус',f:u=>u.active?'Активен':'<span class="red">Заблокирован</span>'},
@@ -1046,7 +1043,6 @@ R.set=async m=>{
 `;
   $('#myPw').onclick=()=>$('#meBox').click();
   m.querySelectorAll('input[name=navpos]').forEach(r=>r.onchange=()=>{try{localStorage.setItem('sz_navpos',r.value);localStorage.setItem('sz_navc','0')}catch(_){}applyNav();toast(r.value==='bottom'?'Меню теперь внизу':'Меню теперь слева')});
-  $('#expAll2').onclick=e=>exportAll(e.currentTarget);
   /* akkauntni tahrirlash: admin — istalgan xodimni (ism, login, rol, parol); boshqalar — o'zini (ism, login, parol) */
   const editAcc=u=>{const self=u.id===S.me.id,canRole=admin()&&!self;
     dialog(self?'Мой аккаунт':'Аккаунт сотрудника',`<div class="fg"><label class="f">Имя*<input id="a_n" value="${esc(u.full_name)}"></label><label class="f">Логин* (латиница)<input id="a_l" value="${esc(u.login||'')}" autocomplete="off"></label>
