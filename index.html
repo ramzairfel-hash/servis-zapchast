@@ -2,8 +2,16 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Сервис Запчасти</title>
+<!-- ilova sifatida o'rnatish (telefon, planshet, kompyuter) -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#107c41">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Запчасти">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23107c41%22/%3E%3Ctext x=%2216%22 y=%2223%22 font-size=%2220%22 font-family=%22Segoe UI,Arial%22 font-weight=%22700%22 fill=%22white%22 text-anchor=%22middle%22%3E%D0%97%3C/text%3E%3C/svg%3E">
 <style>
 /* Microsoft 365 / Excel uslubi: Segoe UI, Excel yashil sarlavha, kulrang fon, jadval chiziqlari */
@@ -212,6 +220,34 @@ code{background:var(--code);padding:1px 5px;border-radius:3px;font-size:12px;ove
   input[type=search]{min-width:0;flex:1}
 }
 @media(prefers-reduced-motion:reduce){nav{transition:none}}
+/* ===== telefon (≤600px): katta bosiladigan tugmalar, 16px maydonlar (iPhone kattalashtirmasin), pastdan chiqadigan oynalar ===== */
+.more{display:none}.mo{display:none}
+nav a.inst{margin-top:8px;border-top:1px solid var(--line);color:var(--green-d)}
+@media(max-width:600px){
+  .suite .rate .re{display:none}
+  .suite{padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right))}
+  main{padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
+  main h1{font-size:20px;margin:2px 0 10px}
+  input,select,textarea,label.f>input,label.f>select,label.f>textarea{font-size:16px}
+  .grid td.ed input{font-size:16px}
+  .btn{min-height:40px;padding:6px 14px}.btn.sm{min-height:34px;padding:4px 10px}
+  .chip{min-height:38px}
+  .cmd{gap:8px;padding:8px}
+  .cmd .btn.pri{flex:1 1 auto;justify-content:center}
+  .cmd .sec{display:none}.cmd.show-sec .sec{display:inline-flex}
+  .more{display:inline-flex}
+  .grid .hm{display:none}
+  .mo{display:block;font-size:12px;color:var(--ink2);font-family:Consolas,"Cascadia Mono",Menlo,monospace;margin-top:2px}
+  .grid td{height:40px}
+  .ov{padding:0;place-items:end stretch}
+  .dlg,.dlg.sm,.dlg.md{width:100%;max-height:calc(100dvh - 24px);border-radius:12px 12px 0 0}
+  .dlg header{padding:14px 14px 6px}
+  .dlg .bd{padding-left:14px;padding-right:14px}
+  .dlg footer{padding:10px 14px calc(12px + env(safe-area-inset-bottom))}
+  .dlg footer .btn{flex:1 1 0;justify-content:center}
+  .fg{grid-template-columns:1fr!important}
+  nav a{min-height:44px}
+}
 /* qo'lda kurs: $ va € bir xil qatorlarda, tugma maydon yonida */
 .rman{display:grid;grid-template-columns:minmax(0,180px) auto;gap:8px 8px;align-items:end;margin-top:10px}
 .rman .f{margin:0}
@@ -417,9 +453,38 @@ $('#meBox').onclick=()=>dialog('Сменить пароль',`<label class="f">�
     const{error}=await sb.auth.updateUser({password:a});if(error)throw new Error(error.message);toast('Пароль изменён')}});
 
 function renderNav(){$('#nav').innerHTML=PAGES.map(([k,t])=>`<a data-p="${k}"><svg viewBox="0 0 24 24" fill="currentColor">${ICON[k]}</svg>${t}</a>`).join('');
-  $('#nav').onclick=e=>{const a=e.target.closest('a');if(!a)return;$('#nav').classList.remove('open');go(a.dataset.p)}}
+  $('#nav').onclick=e=>{const a=e.target.closest('a');if(!a)return;$('#nav').classList.remove('open');if(a.classList.contains('inst'))return installApp();go(a.dataset.p)};renderInstall()}
 /* telefonda menyu tashqarisiga bosilsa yopiladi */
 document.addEventListener('click',e=>{const n=$('#nav');if(n.classList.contains('open')&&!n.contains(e.target)&&!e.target.closest('#menuBtn,#logoBtn'))n.classList.remove('open')});
+const isPhone=()=>matchMedia('(max-width:600px)').matches;
+/* telefonda kam ishlatiladigan tugmalar (Excel, inventarizatsiya) «⋯ Ещё» ichiga yig'iladi */
+function mobileCmd(root){root.querySelectorAll('.cmd').forEach(c=>{if(c.querySelector('.more'))return;
+  const sec=[...c.querySelectorAll(':scope>.btn:not(.pri)')].filter(b=>/Excel|Инвентаризац|Импорт|Выгрузить/i.test(b.textContent));if(!sec.length)return;
+  sec.forEach(b=>b.classList.add('sec'));const m=document.createElement('button');m.className='btn more';m.type='button';m.textContent='⋯ Ещё';m.setAttribute('aria-expanded','false');
+  m.onclick=()=>{const o=c.classList.toggle('show-sec');m.setAttribute('aria-expanded',String(o))};c.append(m)})}
+new MutationObserver(()=>mobileCmd($('#main'))).observe($('#main'),{childList:true,subtree:true});
+/* telefondagi «Orqaga» tugmasi: ochiq oynani yopadi, programmadan chiqib ketmaydi */
+let dlgGuard=false,dlgSkip=false;
+new MutationObserver(()=>{const n=document.querySelectorAll('body>.ov').length;
+  if(n&&!dlgGuard){dlgGuard=true;history.pushState({dlg:1},'')}
+  else if(!n&&dlgGuard){dlgGuard=false;if(history.state&&history.state.dlg){dlgSkip=true;history.back()}}}).observe(document.body,{childList:true});
+window.addEventListener('popstate',()=>{if(dlgSkip){dlgSkip=false;return}
+  if(dlgGuard){dlgGuard=false;const o=[...document.querySelectorAll('body>.ov')].pop();if(o)o.remove()}});
+/* ilova sifatida o'rnatish: Android/kompyuter — tizim oynasi, iPhone/iPad — yo'riqnoma */
+let installEv=null;
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const isIOS=()=>/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEv=e;renderInstall()});
+window.addEventListener('appinstalled',()=>{installEv=null;renderInstall();toast('Приложение установлено — значок на главном экране')});
+function renderInstall(){const n=$('#nav');if(!n||!n.children.length)return;let a=n.querySelector('.inst');
+  const show=!standalone()&&(installEv||isIOS()||matchMedia('(pointer:coarse)').matches);
+  if(!show){a?.remove();return}
+  if(!a){a=document.createElement('a');a.className='inst';a.innerHTML='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3a1 1 0 0 1 1 1v9.6l3.3-3.3 1.4 1.4L12 17.4l-5.7-5.7 1.4-1.4 3.3 3.3V4a1 1 0 0 1 1-1zM5 19h14v2H5z"/></svg>Установить приложение';n.append(a)}}
+async function installApp(){
+  if(installEv){installEv.prompt();const r=await installEv.userChoice.catch(()=>null);if(r?.outcome==='accepted')installEv=null;renderInstall();return}
+  if(!isIOS())return dialog('Установить приложение',`<ol style="margin:0;padding-left:20px;line-height:1.9"><li>Откройте эту страницу в <b>Chrome</b>.</li><li>Нажмите меню <b>⋮</b> в правом верхнем углу.</li><li>Выберите <b>«Установить приложение»</b> или <b>«Добавить на главный экран»</b>.</li></ol><p class="mut">На главном экране появится значок «Запчасти» — программа будет открываться как приложение, без строки адреса.</p>`,{size:'sm'});
+  dialog('Установить на iPhone / iPad',`<ol style="margin:0;padding-left:20px;line-height:1.9"><li>Откройте эту страницу в <b>Safari</b>.</li><li>Нажмите кнопку <b>«Поделиться»</b> <span style="display:inline-block;border:1px solid var(--line2);border-radius:4px;padding:0 6px">⇪</span> внизу экрана.</li><li>Выберите <b>«На экран „Домой“»</b> и нажмите <b>«Добавить»</b>.</li></ol><p class="mut">На главном экране появится значок «Запчасти» — программа будет открываться как приложение.</p>`,{size:'sm'})}
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 function go(p){S.page=p;location.hash=p;document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p));render(false)}
 window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(S.me&&h&&h!==S.page&&PAGES.some(p=>p[0]===h))go(h)});
 
@@ -443,7 +508,7 @@ async function loadAll(force){
 async function ensureRate(){
   let r=await q(sb.from('rates').select('*').order('day',{ascending:false}).limit(1));
   if(!r.length||r[0].day<today()){try{await fn('kurs');r=await q(sb.from('rates').select('*').order('day',{ascending:false}).limit(1))}catch(e){}}
-  S.rate=r[0]||null;$('#rateBox').textContent=S.rate?`1$ = ${rt(S.rate.usd)}${S.rate.eur?` · 1€ = ${rt(S.rate.eur)}`:''} сум`:'Нет курса';
+  S.rate=r[0]||null;$('#rateBox').innerHTML=S.rate?`1$ = ${rt(S.rate.usd)}${S.rate.eur?`<span class="re"> · 1€ = ${rt(S.rate.eur)}</span>`:''}<span class="re"> сум</span>`:'Нет курса';
 }
 const partById=id=>S.parts.find(p=>p.id==id);
 const clientById=id=>S.clients.find(c=>c.id==id);
@@ -473,9 +538,9 @@ function dialog(title,body,{ok='Сохранить',onOk,size='',danger=false,ca
 const confirmDlg=(t,m,fnOk,ok="Да, удалить")=>dialog(t,`<p>${esc(m)}</p>`,{ok,danger:true,size:'sm',onOk:fnOk});
 function grid(cols,rows,{rowAttr,foot,empty='Нет данных',id}={}){
   if(!rows.length)return`<div class="gridwrap"><div class="empty">${empty}</div></div>`;
-  return`<div class="gridwrap"${id?` id="${id}"`:''}><table class="grid"><thead><tr><th class="rn"></th>${cols.map((c,i)=>`<th class="${c.n?'n':''}" data-i="${i}">${c.t}</th>`).join('')}</tr></thead><tbody>${
-   rows.map((r,i)=>`<tr ${rowAttr?rowAttr(r):''}><td class="rn">${i+1}</td>${cols.map(c=>`<td class="${c.n?'n':''}${c.ed?' ed':''}">${c.f(r)}</td>`).join('')}</tr>`).join('')
-  }</tbody>${foot?`<tfoot><tr><td class="rn"></td>${foot.map(f=>`<td class="n">${f}</td>`).join('')}</tr></tfoot>`:''}</table></div>`;
+  return`<div class="gridwrap"${id?` id="${id}"`:''}><table class="grid"><thead><tr><th class="rn"></th>${cols.map((c,i)=>`<th class="${c.n?'n':''}${c.hm?' hm':''}" data-i="${i}">${c.t}</th>`).join('')}</tr></thead><tbody>${
+   rows.map((r,i)=>`<tr ${rowAttr?rowAttr(r):''}><td class="rn">${i+1}</td>${cols.map(c=>`<td class="${c.n?'n':''}${c.ed?' ed':''}${c.hm?' hm':''}">${c.f(r)}</td>`).join('')}</tr>`).join('')
+  }</tbody>${foot?`<tfoot><tr><td class="rn"></td>${foot.map((f,i)=>`<td class="n${cols[i]?.hm?' hm':''}">${f}</td>`).join('')}</tr></tfoot>`:''}</table></div>`;
 }
 /* sarlavhani bosib saralash: holat st={i,d}, konteynerga bir marta ulanadi */
 function attachSort(box,cols,st,draw){box.addEventListener('click',e=>{const th=e.target.closest('th[data-i]');if(!th)return;const i=Number(th.dataset.i);if(!cols[i].v)return;
@@ -624,9 +689,9 @@ R.parts=async m=>{
    {k:'code',og:1,t:'Part Code',w:140,f:p=>codeCell(p.code),v:p=>p.code||''},
    {k:'tr',og:1,t:'Tanımlama',c:'nm l2',f:p=>esc(p.name_tr||''),v:p=>p.name_tr||''},
    {k:'en',og:1,t:'Description',c:'nm l2',f:p=>esc(p.name_en||''),v:p=>p.name_en||''},
-   {k:'prod',t:'Модель',f:p=>esc(p.product||''),v:p=>p.product||''},
-   {k:'grp',t:'Группа',f:p=>esc(p.grp?gname(p.grp):''),v:p=>p.grp||''},
-   {k:'name',t:'Наименование',c:'nm',f:p=>`<b>${esc(p.name)}</b>`,v:p=>p.name},
+   {k:'prod',hm:1,t:'Модель',f:p=>esc(p.product||''),v:p=>p.product||''},
+   {k:'grp',hm:1,t:'Группа',f:p=>esc(p.grp?gname(p.grp):''),v:p=>p.grp||''},
+   {k:'name',t:'Наименование',c:'nm',f:p=>`<b>${esc(p.name)}</b>${p.code?`<small class="mo">${esc(codeList(p.code)[0]||'')}</small>`:''}`,v:p=>p.name},
    {k:'qty',t:'Остаток',n:1,f:p=>p.qty,v:p=>p.qty},
    {k:'way',t:'В пути',n:1,f:p=>p.on_way||'',v:p=>p.on_way},
    {k:'ord',t:'Заказать',n:1,f:p=>p.to_order>0?`<span class="tag t-r">+${p.to_order}</span>`:'',v:p=>p.to_order},
@@ -644,9 +709,9 @@ R.parts=async m=>{
    {t:'Стоимость склада',h:1,n:1,v:p=>Math.max(p.qty,0)*p.price_uzs}];
   /* «+/−» guruhlar: 1 — kodlar va tarjimalar, 2 — narxlar va Себест. Yashirilgan guruh o'rnida tor ustun qoladi */
   const OGT={1:['Скрыть коды и переводы','Показать коды и переводы'],2:['Скрыть цены и себестоимость','Показать цены и себестоимость']};
-  const ogH={1:false,2:false};try{ogH[1]=localStorage.getItem('sz_og')==='1';ogH[2]=localStorage.getItem('sz_og2')==='1'}catch(e){}
+  const ogH={1:false,2:false};const phone=isPhone();try{const a=localStorage.getItem('sz_og'),b=localStorage.getItem('sz_og2');ogH[1]=a==null?phone:a==='1';ogH[2]=b==null?phone:b==='1'}catch(e){}
   let cols=[];
-  const setCols=()=>{const v=all.filter(c=>!c.h);cols=[];const seen={};for(const c of v){if(c.og&&ogH[c.og]){if(!seen[c.og]){seen[c.og]=1;cols.push({k:'ogph'+c.og,ph:1,og:c.og,t:'',w:24,f:()=>''})}}else cols.push(c)}};setCols();
+  const setCols=()=>{const v=all.filter(c=>!c.h&&!(phone&&c.hm));cols=[];const seen={};for(const c of v){if(c.og&&ogH[c.og]){if(!seen[c.og]){seen[c.og]=1;cols.push({k:'ogph'+c.og,ph:1,og:c.og,t:'',w:24,f:()=>''})}}else cols.push(c)}};setCols();
   const edOf=(c,p)=>typeof c.ed==='function'?c.ed(p):!!c.ed;
   const gsort=(a,b)=>String(a||'я').localeCompare(String(b||'я'),'ru',{numeric:true});
   m.innerHTML=`<h1>Запчасти</h1>
@@ -796,8 +861,8 @@ R.orders=async m=>{
   const st={zakaz:['Заказано','t-b'],yolda:['В пути','t-a'],keldi:['Получено','t-g'],bekor:['Отменён','t-n']};
   const cols=[{t:'№',f:o=>o.id,v:o=>o.id},{t:'Дата',f:o=>dt(o.order_date),v:o=>o.order_date},{t:'Поставщик',f:o=>esc(o.suppliers?.name||''),v:o=>o.suppliers?.name||''},
    {t:'Статус',f:o=>`<span class="tag ${st[o.status][1]}">${st[o.status][0]}</span>`,v:o=>o.status},{t:'Штук',n:1,f:o=>o.order_items.reduce((a,i)=>a+i.qty,0)},
-   {t:'Сумма $',n:1,f:o=>usd(o.order_items.reduce((a,i)=>a+i.qty*(Number(i.cost_usd)||0),0)),v:o=>o.order_items.reduce((a,i)=>a+i.qty*(Number(i.cost_usd)||0),0)},
-   {t:'Получено',f:o=>dt(o.arrive_date)},{t:'Примечание',f:o=>esc(o.note||'')}];
+   {t:'Сумма $',hm:1,n:1,f:o=>usd(o.order_items.reduce((a,i)=>a+i.qty*(Number(i.cost_usd)||0),0)),v:o=>o.order_items.reduce((a,i)=>a+i.qty*(Number(i.cost_usd)||0),0)},
+   {t:'Получено',hm:1,f:o=>dt(o.arrive_date)},{t:'Примечание',hm:1,f:o=>esc(o.note||'')}];
   m.innerHTML=`<h1>Заказы / Приход</h1><div class="cmd"><button class="btn pri" id="newO">+ Новый заказ</button><span class="mut">Откройте заказ и нажмите «Получено» — запчасти попадут на склад.</span></div>${grid(cols,orders,{rowAttr:o=>`class="click" data-o="${o.id}"`,empty:'Заказов пока нет'})}`;
   m.querySelectorAll('[data-o]').forEach(tr=>tr.onclick=()=>openOrder(Number(tr.dataset.o)));$('#newO').onclick=()=>newOrder();
 };
@@ -869,9 +934,9 @@ R.sales=async m=>{
   let f={k:'',c:'',s:''};
   const all=[{t:'№',h:1,f:s=>s.id,v:s=>s.id},{t:'Дата',f:s=>dt(s.sale_date),v:s=>s.sale_date},{t:'Клиент',f:s=>esc(clientById(s.client_id)?.name||''),v:s=>clientById(s.client_id)?.name||''},
    {t:'Тип',f:s=>s.kind==='garantiya'?'<span class="tag t-a">Гарантия G1</span>':'<span class="tag t-g">Платная</span>',v:s=>s.kind},
-   {t:'Запчасти',f:s=>esc(s.sale_items.map(i=>`${partById(i.part_id)?.name||''} ×${i.qty}`).join(', ')),v:s=>s.sale_items.map(i=>`${partById(i.part_id)?.name||''} x${i.qty}`).join(', ')},
+   {t:'Запчасти',hm:1,f:s=>esc(s.sale_items.map(i=>`${partById(i.part_id)?.name||''} ×${i.qty}`).join(', ')),v:s=>s.sale_items.map(i=>`${partById(i.part_id)?.name||''} x${i.qty}`).join(', ')},
    {t:'Сумма, сум',n:1,f:s=>som(s.total_uzs),v:s=>Number(s.total_uzs)},{t:'Курс',h:1,n:1,f:s=>rt(s.usd_rate),v:s=>Number(s.usd_rate)},
-   {t:'Сумма $',h:1,n:1,f:s=>s.usd_rate?usd(s.total_uzs/s.usd_rate):'',v:s=>s.usd_rate?Math.round(s.total_uzs/s.usd_rate*100)/100:''},{t:'Примечание',f:s=>esc([s.kotyol,s.note].filter(Boolean).join(' · ')),v:s=>[s.kotyol,s.note].filter(Boolean).join(' · ')},{t:'Кто',h:1,f:s=>esc(who(s.created_by)),v:s=>who(s.created_by)}];
+   {t:'Сумма $',h:1,n:1,f:s=>s.usd_rate?usd(s.total_uzs/s.usd_rate):'',v:s=>s.usd_rate?Math.round(s.total_uzs/s.usd_rate*100)/100:''},{t:'Примечание',hm:1,f:s=>esc([s.kotyol,s.note].filter(Boolean).join(' · ')),v:s=>[s.kotyol,s.note].filter(Boolean).join(' · ')},{t:'Кто',h:1,f:s=>esc(who(s.created_by)),v:s=>who(s.created_by)}];
   const cols=all.filter(c=>!c.h);
   m.innerHTML=`<h1>Продажи и гарантия</h1><div class="cmd"><button class="btn pri" id="newS">+ Продажа (платная)</button><button class="btn" id="newG">+ Гарантия (бесплатно)</button><button class="btn" id="expS">Выгрузить в Excel</button><span class="sp"></span>
    <input type="search" id="fs" placeholder="Поиск"><select id="fk"><option value="">Все</option><option value="pullik">Платные</option><option value="garantiya">Гарантия</option></select><select id="fc"><option value="">Все клиенты</option>${clientOptions()}</select></div><div id="sg"></div>`;
@@ -916,10 +981,10 @@ R.clients=async m=>{
   await loadAll();
   let f={s:'',t:'',d:false};
   const all=[{t:'Клиент',f:c=>`<b>${esc(c.name)}</b>`,v:c=>c.name},{t:'Тип',h:1,f:c=>c.type==='master'?'<span class="tag t-b">Мастер</span>':'<span class="tag t-n">Корпорация</span>',v:c=>c.type},
-   {t:'Ответственный',f:c=>esc(c.contact||''),v:c=>c.contact||''},{t:'Телефон',f:c=>esc(c.phone||''),v:c=>c.phone||''},
+   {t:'Ответственный',hm:1,f:c=>esc(c.contact||''),v:c=>c.contact||''},{t:'Телефон',hm:1,f:c=>esc(c.phone||''),v:c=>c.phone||''},
    {t:'Долг, сум',n:1,f:c=>c.debt_uzs<0?`<b class="grn" title="Аванс (переплата)">аванс ${som(-c.debt_uzs)}</b>`:`<b class="${c.debt_uzs>0?'red':''}">${som(c.debt_uzs)}</b>`,v:c=>Number(c.debt_uzs)},
-   {t:'Долг $',h:1,n:1,f:c=>usd(c.debt_usd),v:c=>Math.round(c.debt_usd*100)/100},{t:'G1 открыто',n:1,f:c=>c.g1_qty?`<span class="tag t-a">${c.g1_qty} шт.</span>`:'',v:c=>c.g1_qty},
-   {t:'Telegram',f:c=>c.tg_chat_id?(c.tg_enabled?'<span class="tag t-g">подключён</span>':'<span class="tag t-a">уведомления выкл.</span>'):'<span class="tag t-n">нет</span>',v:c=>c.tg_chat_id?(c.tg_enabled?'подключён':'уведомления выкл.'):'нет'},{t:'Последняя операция',h:1,f:c=>dt(c.last_op),v:c=>c.last_op||''}];
+   {t:'Долг $',h:1,n:1,f:c=>usd(c.debt_usd),v:c=>Math.round(c.debt_usd*100)/100},{t:'G1 открыто',hm:1,n:1,f:c=>c.g1_qty?`<span class="tag t-a">${c.g1_qty} шт.</span>`:'',v:c=>c.g1_qty},
+   {t:'Telegram',hm:1,f:c=>c.tg_chat_id?(c.tg_enabled?'<span class="tag t-g">подключён</span>':'<span class="tag t-a">уведомления выкл.</span>'):'<span class="tag t-n">нет</span>',v:c=>c.tg_chat_id?(c.tg_enabled?'подключён':'уведомления выкл.'):'нет'},{t:'Последняя операция',h:1,f:c=>dt(c.last_op),v:c=>c.last_op||''}];
   const cols=all.filter(c=>!c.h);
   m.innerHTML=`<h1>Клиенты</h1><div class="cmd"><button class="btn pri" id="addC">+ Новый клиент</button><button class="btn" id="expC">Выгрузить в Excel</button><span class="sp"></span>
    <input type="search" id="fs" placeholder="Поиск"><select id="ft"><option value="">Все</option><option value="master">Мастера</option><option value="korporatsiya">Корпорации</option></select><label class="row"><input type="checkbox" id="fd" style="min-height:0"> Только должники</label></div><div id="cg"></div>`;
@@ -1000,7 +1065,7 @@ function newPayment(clientId){
 R.pays=async m=>{
   const[,pays]=await Promise.all([loadAll(),q(sb.from('payments').select('*').order('pay_date',{ascending:false}).order('id',{ascending:false}).limit(500))]);
   const all=[{t:'Дата',f:p=>dt(p.pay_date),v:p=>p.pay_date},{t:'Клиент',f:p=>esc(clientById(p.client_id)?.name||''),v:p=>clientById(p.client_id)?.name||''},{t:'Сумма, сум',n:1,f:p=>`<b>${som(p.amount_uzs)}</b>`,v:p=>Number(p.amount_uzs)},
-   {t:'Курс',h:1,n:1,f:p=>rt(p.usd_rate),v:p=>Number(p.usd_rate)},{t:'Сумма $',h:1,n:1,f:p=>p.usd_rate?usd(p.amount_uzs/p.usd_rate):'',v:p=>p.usd_rate?Math.round(p.amount_uzs/p.usd_rate*100)/100:''},{t:'Способ',f:p=>esc(p.method),v:p=>p.method},{t:'Примечание',f:p=>esc(p.note||''),v:p=>p.note||''},{t:'Кто',h:1,f:p=>esc(who(p.created_by)),v:p=>who(p.created_by)},
+   {t:'Курс',h:1,n:1,f:p=>rt(p.usd_rate),v:p=>Number(p.usd_rate)},{t:'Сумма $',h:1,n:1,f:p=>p.usd_rate?usd(p.amount_uzs/p.usd_rate):'',v:p=>p.usd_rate?Math.round(p.amount_uzs/p.usd_rate*100)/100:''},{t:'Способ',hm:1,f:p=>esc(p.method),v:p=>p.method},{t:'Примечание',hm:1,f:p=>esc(p.note||''),v:p=>p.note||''},{t:'Кто',h:1,f:p=>esc(who(p.created_by)),v:p=>who(p.created_by)},
    {t:'',f:p=>mgr()?`<button class="btn sm dan" data-dp="${p.id}" aria-label="Удалить" title="Удалить">×</button>`:''}];
   const cols=all.filter(c=>!c.h);
   m.innerHTML=`<h1>Оплаты</h1><div class="cmd"><button class="btn pri" id="newP">+ Принять оплату</button><button class="btn" id="expY">Выгрузить в Excel</button></div>${grid(cols,pays,{foot:['Итого: '+pays.length,'',som(pays.reduce((a,p)=>a+Number(p.amount_uzs),0)),'','',''],empty:'Оплат пока нет'})}`;
