@@ -854,6 +854,18 @@ table.grid{font:14px/1.2 var(--xfont);color:var(--xcelltx);width:auto;min-width:
 .guide .gtab{border-collapse:collapse;font-size:13px}
 .guide .gtab td,.guide .gtab th{padding:4px 10px;white-space:normal;border:1px solid var(--line);text-align:left}
 .guide .gtab th{background:var(--hd);font-weight:600}
+
+/* «Спросить» — AI-yordamchi */
+.xaskb{display:flex;align-items:center;gap:6px;height:24px;margin-left:8px;padding:0 10px;border:1px solid rgba(255,255,255,.5);border-radius:4px;background:transparent;color:#fff;font:12px "Segoe UI",system-ui,sans-serif;cursor:pointer;flex:none}
+.xaskb:hover{background:rgba(255,255,255,.12)}
+.xaskb .q{display:inline-grid;place-items:center;width:15px;height:15px;border:1px solid currentColor;border-radius:50%;font-size:10px;font-weight:600}
+@media (max-width:700px){.xaskb .t{display:none}.xaskb{padding:0 6px;margin-left:4px}}
+.dlg.askdlg{width:min(720px,100%)}
+.askl{max-height:min(55vh,460px);overflow:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:8px;padding:2px}
+.askm{padding:8px 10px;border-radius:6px;line-height:1.45;max-width:92%;font-size:13px;overflow-wrap:anywhere}
+.askm.q{align-self:flex-end;background:var(--hd)}
+.askm.a{align-self:flex-start;border:1px solid var(--line)}
+#askQ{width:100%;resize:vertical;min-height:52px;font:inherit;box-sizing:border-box}
 </style>
 <!-- Sentry: dasturdagi xatolarni avtomatik yozib boradi (zapchast.sentry.io, loyiha: airfel-sklad).
      Reklama bloklagich Sentry'ni to'xtatsa ham dastur odatdagidek ishlayveradi. -->
@@ -2404,6 +2416,38 @@ function hDetails(g){
     html+=`<h3 class="hh">Запчасти (${kids.length})</h3><table class="grid lines"><thead><tr><th>Запчасть</th>${ks.map(k=>`<th>${esc(H_F[k]||k)}</th>`).join('')}<th>Действие</th></tr></thead><tbody>${kids.map(e=>`<tr><td>${esc(partById((e.new_row||e.old_row).part_id)?.name||'')}</td>${ks.map(k=>`<td>${cell(e,k)}</td>`).join('')}<td>${H_OP[e.op]}</td></tr>`).join('')}</tbody></table>`}
   return html||'<p class="mut">Подробностей нет</p>';
 }
+/* «Спросить» — AI-yordamchi (Claude Haiku 5.5): qo'llanma va dastur ma'lumotlari bo'yicha javob beradi, hech narsani o'zgartirmaydi */
+const askFmt=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>');
+function askDlg(pre){
+  S.askHist=S.askHist||[];let busyA=false;
+  const ov=dialog('Спросить помощника',`<div class="askl" id="askL"></div>
+   <textarea id="askQ" rows="2" placeholder="Например: как принять оплату? · сколько должен Ангрен? · что нужно заказать?"></textarea>
+   <p class="mut" style="font-size:12px;margin:4px 0 0">Помощник отвечает по руководству и данным программы и ничего не меняет. Enter — отправить, Shift+Enter — новая строка.</p>`,
+   {ok:'Отправить',cancel:'Закрыть',onOk:async()=>{await send();return false}});
+  ov.querySelector('.dlg').classList.add('askdlg');
+  const L=ov.querySelector('#askL'),Q=ov.querySelector('#askQ');
+  const draw=()=>{L.innerHTML=S.askHist.length?S.askHist.map(m=>`<div class="askm ${m.role==='user'?'q':'a'}">${m.role==='user'?esc(m.content):askFmt(m.content)}</div>`).join(''):'<div class="mut">Задайте вопрос о работе в программе или о данных: остатках, долгах, заказах, продажах.</div>';L.scrollTop=L.scrollHeight};
+  const send=async()=>{const q=Q.value.trim();if(!q||busyA)return;busyA=true;Q.value='';
+    const hist=S.askHist.slice(-6);S.askHist.push({role:'user',content:q});draw();
+    L.insertAdjacentHTML('beforeend','<div class="askm a mut">Думаю…</div>');L.scrollTop=L.scrollHeight;
+    try{const r=await fn0('ask',{q,history:hist});S.askHist.push({role:'assistant',content:r.answer||''})}
+    catch(e){S.askHist.pop();Q.value=q;toast(errText(e),true)}
+    finally{busyA=false;draw();Q.focus()}};
+  Q.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.stopPropagation();send()}});
+  if(pre)Q.value=pre;draw();setTimeout(()=>Q.focus(),50);return ov}
+document.addEventListener('click',e=>{if(e.target.closest?.('#askBtn,[data-ask]')){e.preventDefault();askDlg()}});
+function aiCard(box){
+  box.innerHTML=`<div class="card" style="margin-bottom:12px"><h2>Помощник (ИИ)</h2>
+   <p class="mut" style="margin-top:0">Кнопка «Спросить» вверху экрана: отвечает на вопросы по работе в программе и по данным (модель Claude Haiku). Нужен ключ Anthropic API: console.anthropic.com → API Keys. Вопросы оплачиваются с вашего счёта Anthropic. Ключ хранится на сервере и в резервную копию не попадает.</p>
+   <p id="aiSt">Проверяю…</p>
+   <div class="row"><input id="aiKey" type="password" autocomplete="off" placeholder="sk-ant-…" style="flex:1 1 260px" aria-label="Ключ Anthropic API"><button class="btn pri" id="aiSave">Сохранить ключ</button><button class="btn" id="aiDel" hidden>Удалить ключ</button></div></div>`;
+  const st=box.querySelector('#aiSt'),inp=box.querySelector('#aiKey');
+  const load=async()=>{try{const r=await fn0('ask',{action:'status'});st.textContent=r.has_key?`Ключ сохранён (${r.hint}). Помощник работает.`:'Ключ не введён — помощник не работает.';box.querySelector('#aiDel').hidden=!r.has_key}catch(e){st.textContent='Не удалось проверить: '+errText(e)}};
+  box.querySelector('#aiSave').onclick=async()=>{const k=inp.value.trim();if(!k)return toast('Вставьте ключ',true);
+    try{await fn('ask',{action:'set_key',key:k});inp.value='';toast('Ключ сохранён, помощник работает');load()}catch(e){toast(errText(e),true)}};
+  inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();box.querySelector('#aiSave').click()}});
+  box.querySelector('#aiDel').onclick=()=>confirmDlg('Удалить ключ','Помощник перестанет отвечать, пока ключ не введут снова.',async()=>{await fn('ask',{action:'set_key',key:''});toast('Ключ удалён');load()},'Да, удалить');
+  load()}
 /* «Руководство» — Настройки ichida ochiladigan qisqa qo'llanma (hamma rollarga) */
 const GUIDE_HTML=`
 <h3>Начало работы</h3>
@@ -2447,7 +2491,7 @@ const GUIDE_HTML=`
 <p>На телефоне всё то же самое: двойное касание — изменить, широкие таблицы листаются влево-вправо.</p>
 <table class="gtab"><thead><tr><th>Клавиша</th><th>Действие</th></tr></thead><tbody><tr><td>Ctrl+S</td><td>Сохранить</td></tr><tr><td>Enter / Tab</td><td>Следующая ячейка</td></tr><tr><td>Esc</td><td>Отменить правку (второй раз — закрыть окно)</td></tr><tr><td>Ctrl+Z / Ctrl+Y</td><td>Отменить / вернуть</td></tr><tr><td>Ctrl+F</td><td>Поиск на листе</td></tr></tbody></table>`;
 function guideCard(box){
-  box.innerHTML=`<div class="card hcard" style="margin-bottom:12px"><button class="hhead" id="gTog" aria-expanded="false" aria-controls="gBody"><span class="hch">▸</span><h2>Руководство</h2><span class="mut" style="font-size:12px">как работать в программе</span></button><div id="gBody" class="guide" hidden>${GUIDE_HTML}</div></div>`;
+  box.innerHTML=`<div class="card hcard" style="margin-bottom:12px"><button class="hhead" id="gTog" aria-expanded="false" aria-controls="gBody"><span class="hch">▸</span><h2>Руководство</h2><span class="mut" style="font-size:12px">как работать в программе</span></button><div id="gBody" class="guide" hidden><p style="margin:6px 0 10px"><button type="button" class="btn" data-ask>Не нашли ответ? Спросить помощника</button></p>${GUIDE_HTML}</div></div>`;
   const t=box.querySelector('#gTog'),b=box.querySelector('#gBody');
   t.onclick=()=>{b.hidden=!b.hidden;t.setAttribute('aria-expanded',String(!b.hidden));t.querySelector('.hch').textContent=b.hidden?'▸':'▾'}}
 async function historyCard(box){
@@ -2535,6 +2579,7 @@ R.set=async m=>{
    ${grid([{t:'Имя',f:u=>esc(u.full_name)+`<small class="mo">${roleName(u.role)}${u.active?'':' · заблокирован'}</small>`},{t:'Логин',hm:1,f:u=>esc(u.login)},{t:'Роль',hm:1,f:u=>`<span class="tag ${u.role==='admin'?'t-g':u.role==='rukovoditel'?'t-b':'t-n'}">${roleName(u.role)}</span>`},{t:'Статус',hm:1,f:u=>u.active?'Активен':'<span class="red">Заблокирован</span>'},
      {t:'',f:u=>`<button class="btn sm" data-ed="${u.id}">Изменить</button> `+(u.id===S.me.id?'<span class="mut">вы</span>':`<button class="btn sm" data-ac="${u.id}">${u.active?'Заблокировать':'Разблокировать'}</button> <button class="btn sm dan" data-du="${u.id}" aria-label="Удалить" title="Удалить">×</button>`)}],users)}</div>`:''}
 
+  ${admin()?'<div id="aiBox"></div>':''}
   <div id="guideBox"></div>
   ${mgr()?'<div id="histBox"></div>':''}`;
   $('#myPw').onclick=()=>xPwDlg();
@@ -2572,6 +2617,7 @@ R.set=async m=>{
     m.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>editAcc(users.find(x=>x.id===b.dataset.ed)));
     m.querySelectorAll('[data-du]').forEach(b=>b.onclick=()=>confirmDlg("Удаление аккаунта","Учётная запись будет удалена полностью. Его записи останутся.",async()=>{await fn('users',{action:'delete',user_id:b.dataset.du});toast('Аккаунт удалён');render()}));
   }
+  if($('#aiBox'))aiCard($('#aiBox'));
   if($('#guideBox'))guideCard($('#guideBox'));
   if(mgr()&&$('#histBox'))historyCard($('#histBox'));
 };
@@ -3329,7 +3375,7 @@ function xFootCalc(t){if(!t)return;const ft=t.tFoot?.rows[0];if(!ft)return;let c
   $('#xSave').insertAdjacentHTML('afterend',`<span class="xqs"><button type="button" class="xqa" id="xUndo" disabled aria-label="Отменить">${xi('undo')}</button><button type="button" class="xqm" id="xUndoM" disabled aria-label="Список отмены">▾</button></span>
     <span class="xqs"><button type="button" class="xqa" id="xRedo" disabled aria-label="Вернуть"><svg class="xi" viewBox="0 0 24 24" fill="currentColor" style="transform:scaleX(-1)"><path d="${XICON.undo}"/></svg></button><button type="button" class="xqm" id="xRedoM" disabled aria-label="Список возврата">▾</button></span>`);
   const sp=su.querySelector('.sp');const ti=$('#xTitle');sp.after(ti);
-  ti.insertAdjacentHTML('afterend',`<label class="xsrch" title="Поиск на листе (Ctrl+F). Enter — следующее совпадение, Shift+Enter — предыдущее">${xi('zoom')}<input id="xSearch" placeholder="Поиск" autocomplete="off" spellcheck="false" aria-label="Поиск на листе"></label><span class="sp"></span>`);
+  ti.insertAdjacentHTML('afterend',`<label class="xsrch" title="Поиск на листе (Ctrl+F). Enter — следующее совпадение, Shift+Enter — предыдущее">${xi('zoom')}<input id="xSearch" placeholder="Поиск" autocomplete="off" spellcheck="false" aria-label="Поиск на листе"></label><button type="button" class="xaskb" id="askBtn" title="Спросить помощника (ИИ)"><span class="q">?</span><span class="t">Спросить</span></button><span class="sp"></span>`);
   /* kurs — holat qatoriga; Excel'ga eksport, mavzu va chiqish — «Файл» va «Вид» ichida */
   $('#xStat .sp').after($('#rateBox'));
   $('#xZv').closest('.xzoom').insertAdjacentHTML('beforebegin',`<span class="xviews"><button type="button" class="on" title="Обычный" data-v="n"><svg viewBox="0 0 16 16"><path fill="currentColor" d="M1 2h14v12H1zm1 1v3h4V3zm5 0v3h7V3zM2 7v3h4V7zm5 0v3h7V7zm-5 4v2h4v-2zm5 0v2h7v-2z"/></svg></button><button type="button" title="Разметка страницы (печать)" data-v="p"><svg viewBox="0 0 16 16"><path fill="currentColor" d="M3 1h7l3 3v11H3zm1 1v12h8V5H9V2zm2 5h4v1H6zm0 2h4v1H6zm0 2h4v1H6z"/></svg></button><button type="button" title="Во весь экран" data-v="f"><svg viewBox="0 0 16 16"><path fill="currentColor" d="M1 1h5v1H2v4H1zm9 0h5v5h-1V2h-4zM1 10h1v4h4v1H1zm13 0h1v5h-5v-1h4z"/></svg></button></span>`);
