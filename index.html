@@ -819,6 +819,11 @@ table.grid{font:14px/1.2 var(--xfont);color:var(--xcelltx);width:auto;min-width:
 #shell nav a.inst .is{display:none}
 @media (max-width:1100px){#shell nav a.inst .il{display:none}#shell nav a.inst .is{display:inline}}
 @media (max-width:600px){#shell nav a.inst .is{display:none}#shell nav a.inst{padding:0 10px!important}}
+.gridwrap>.xmore{display:block;width:100%;border:0;border-bottom:1px solid var(--xgrid);background:var(--xhd);color:var(--xgt);font:12px "Segoe UI",system-ui,sans-serif;padding:4px 10px;text-align:left;cursor:pointer;position:sticky;left:0}
+.gridwrap>.xmore:hover{text-decoration:underline}
+/* yozish paytida butun jadval qayta o'lchanmasin (tezlik) */
+.grid td.ed input,.grid td.ed select,.grid td.xing input{contain:strict}
+.grid td.ed input[type=date],.grid td.xing input[type=date]{min-width:118px}
 </style>
 <!-- Sentry: dasturdagi xatolarni avtomatik yozib boradi (zapchast.sentry.io, loyiha: airfel-sklad).
      Reklama bloklagich Sentry'ni to'xtatsa ham dastur odatdagidek ishlayveradi. -->
@@ -886,6 +891,31 @@ function sentryErr(e,ctx){try{window.Sentry&&Sentry.captureException(e,ctx?{extr
 const SB_URL='https://mznbkldcuzuohthpjshv.supabase.co';
 const SB_KEY='sb_publishable_OZv7KcT2Uj4ni6XqpIbdcw_Xabum3eO';
 const DOMAIN='zapchast.example.com';
+/* ===== Tezlik: bo'limlar orasida o'tish kutmasdan =====
+   Bazadan o'qilgan ma'lumot xotirada saqlanadi: bo'lim qayta ochilganda darhol shundan chiziladi, orqada esa bazadan
+   yangisi so'raladi — farq bo'lsa, varaq jimgina yangilanadi. Biror narsa yozilsa (saqlash, o'chirish) — xotira tozalanadi,
+   shuning uchun saqlagandan keyin doim bazadagi aniq ma'lumot ko'rinadi. */
+const SWR={m:new Map(),t:new Map(),fly:0,stale:false,timer:0,gen:0};
+{const nf=window.fetch.bind(window);const REST=SB_URL+'/rest/v1/';
+  const keyOf=(u,h)=>[u,h.get('accept')||'',h.get('prefer')||'',h.get('range')||'',(h.get('authorization')||'').slice(-24)].join('|');
+  const keep=async(k,r)=>{const t=await r.text();const ent={st:r.status,h:[...r.headers],t};const old=SWR.m.get(k);SWR.m.set(k,ent);return{t,changed:!old||old.t!==t||old.st!==r.status}};
+  const mk=e=>new Response(e.st===204?null:e.t,{status:e.st,headers:e.h});
+  window.fetch=async(input,init={})=>{const url=typeof input==='string'?input:input.url;
+    if(!url||!url.startsWith(SB_URL))return nf(input,init);
+    const method=(init.method||(typeof input!=='string'&&input.method)||'GET').toUpperCase();
+    if(!url.startsWith(REST)||method!=='GET'){if(/^(POST|PATCH|PUT|DELETE)$/.test(method)&&((url.startsWith(REST)&&!/\/rpc\/(undo_list)\b/.test(url))||url.includes('/functions/v1/users'))){SWR.m.clear();SWR.gen++}return nf(input,init)}
+    const h=new Headers(init.headers||(typeof input!=='string'?input.headers:undefined));const k=keyOf(url,h);const e=SWR.m.get(k);
+    const net=()=>nf(input,init);
+    if(!e){const r=await net();if(r.ok){const c=r.clone();keep(k,c).catch(()=>{})}return r}
+    /* xotiradagi javob darhol qaytadi; orqada yangilash */
+    if(Date.now()-(SWR.t.get(k)||0)>1500){SWR.t.set(k,Date.now());SWR.fly++;const g=SWR.gen;
+      net().then(async r=>{if(r.ok&&g===SWR.gen){const x=await keep(k,r);if(x.changed)SWR.stale=true}}).catch(()=>{}).finally(()=>{SWR.fly--;swrKick()})}
+    return mk(e)};}
+function swrKick(){if(!SWR.stale||SWR.fly>0)return;clearTimeout(SWR.timer);SWR.timer=setTimeout(swrApply,250)}
+/* varaqni yangilash faqat foydalanuvchi hech narsa yozmayotgan paytda */
+function swrApply(){if(!SWR.stale)return;const ae=document.activeElement;
+  const busyUI=!!document.querySelector('body>.ov,.xmenu,.xdd,#xBack')||(ae&&ae.closest&&ae.closest('#main input,#main select,#main textarea,.xfx input'))||(typeof XL!=='undefined'&&XL.drag)||(typeof renderP!=='undefined'&&renderP)||!S.me;
+  if(busyUI){SWR.timer=setTimeout(swrApply,800);return}SWR.stale=false;render(true)}
 const sb=supabase.createClient(SB_URL,SB_KEY);
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1022,9 +1052,12 @@ const UPD={cur:'',timer:null,shown:false};
 const verHash=doc=>{const t=[...doc.querySelectorAll('style'),...doc.querySelectorAll('script:not([src])')].map(x=>x.textContent).join('\n');
   let h=0x811c9dc5;for(let i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,16777619)}return(h>>>0).toString(16)+':'+t.length};
 UPD.cur=verHash(document);try{window.Sentry&&Sentry.setTag('version',UPD.cur)}catch(e){}
-async function checkUpdate(){if(UPD.shown||!navigator.onLine)return;
-  try{const r=await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'});if(!r.ok)return;const html=await r.text();
-    const h=verHash(new DOMParser().parseFromString(html,'text/html'));if(h&&h!==UPD.cur&&html.length>5000)showUpdate()}catch(e){}}
+/* avval faqat sarlavha (ETag) so'raladi — 1 KB; fayl o'zgargandagina to'liq yuklab solishtiriladi (dastur qotmasligi uchun) */
+async function checkUpdate(){if(UPD.shown||!navigator.onLine||Date.now()-(UPD.last||0)<15000)return;UPD.last=Date.now();
+  try{let tag='';try{const hr=await fetch(location.pathname,{method:'HEAD',cache:'no-store'});tag=hr.ok?(hr.headers.get('etag')||hr.headers.get('last-modified')||''):''}catch(_){}
+    if(tag&&tag===UPD.tag)return;
+    const r=await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'});if(!r.ok)return;const html=await r.text();
+    const h=verHash(new DOMParser().parseFromString(html,'text/html'));if(tag)UPD.tag=tag;if(h&&h!==UPD.cur&&html.length>5000)showUpdate()}catch(e){}}
 /* yangi versiya topilsa — kutmasdan darhol yangilanadi. Faqat ochiq oyna (sotuv, to'lov...) yoki
    kiritilayotgan maydon bo'lsa — yozilgan ma'lumot yo'qolmasligi uchun o'shani tugatguncha kutadi */
 function showUpdate(){UPD.shown=true;
@@ -1121,10 +1154,14 @@ function dialog(title,body,{ok='Сохранить',onOk,size='',danger=false,ca
 /* Esc: ichki oyna yopilgach fokus sahifada qolsa ham, ustki ochiq oyna yopiladi */
 document.addEventListener('keydown',e=>{if(e.key!=='Escape'||e.defaultPrevented)return;const o=[...document.querySelectorAll('body>.ov')].pop();if(o&&!o.contains(e.target)){e.preventDefault();o.remove()}});
 const confirmDlg=(t,m,fnOk,ok="Да, удалить")=>dialog(t,`<p>${esc(m)}</p>`,{ok,danger:true,size:'sm',onOk:fnOk});
+/* katta jadval: avval oxirgi 300 qator chiziladi (dastur qotmasligi uchun), «показать все» — hammasi */
+const GRIDCAP=300,XALL={};
 function grid(cols,rows,{rowAttr,foot,empty='Нет данных',id}={}){
+  const gk=S.page+':'+(id||''),st0=!XALL[gk]&&rows.length>GRIDCAP+50?rows.length-GRIDCAP:0;
+  const more=st0?`<button type="button" class="xmore" data-xmore="${gk}">Показаны последние ${GRIDCAP} строк из ${rows.length} — показать все</button>`:'';
   if(!rows.length)return`<div class="gridwrap"${id?` id="${id}"`:''}><table class="grid"><thead><tr><th class="rn"></th>${cols.map((c,i)=>`<th class="${c.n?'n':''}${c.hm?' hm':''}${c.ht?' ht':''}${c.mob?' mob':''}" data-i="${i}">${c.t}</th>`).join('')}</tr></thead><tbody><tr><td class="rn"></td><td class="empty" colspan="${cols.length}">${empty}</td></tr></tbody></table></div>`;
-  return`<div class="gridwrap"${id?` id="${id}"`:''}><table class="grid"><thead><tr><th class="rn"></th>${cols.map((c,i)=>`<th class="${c.n?'n':''}${c.hm?' hm':''}${c.ht?' ht':''}${c.mob?' mob':''}" data-i="${i}"${c.w?` style="width:${c.w}px"`:''}>${c.t}</th>`).join('')}</tr></thead><tbody>${
-   rows.map((r,i)=>`<tr data-xi="${i}" ${rowAttr?rowAttr(r):''}><td class="rn">${i+1}</td>${cols.map(c=>`<td class="${c.n?'n':''}${c.ed?' ed':''}${c.hm?' hm':''}${c.ht?' ht':''}${c.mob?' mob':''}">${c.f(r)}</td>`).join('')}</tr>`).join('')
+  return`<div class="gridwrap"${id?` id="${id}"`:''}>${more}<table class="grid"><thead><tr><th class="rn"></th>${cols.map((c,i)=>`<th class="${c.n?'n':''}${c.hm?' hm':''}${c.ht?' ht':''}${c.mob?' mob':''}" data-i="${i}"${c.w?` style="width:${c.w}px"`:''}>${c.t}</th>`).join('')}</tr></thead><tbody>${
+   (st0?rows.slice(st0):rows).map((r,j)=>{const i=j+st0;return`<tr data-xi="${i}" ${rowAttr?rowAttr(r):''}><td class="rn">${i+1}</td>${cols.map(c=>`<td class="${c.n?'n':''}${c.ed?' ed':''}${c.hm?' hm':''}${c.ht?' ht':''}${c.mob?' mob':''}">${c.f(r)}</td>`).join('')}</tr>`}).join('')
   }</tbody>${foot?`<tfoot><tr><td class="rn"></td>${foot.map((f,i)=>`<td class="n${cols[i]?.hm?' hm':''}${cols[i]?.ht?' ht':''}${cols[i]?.mob?' mob':''}">${f}</td>`).join('')}</tr></tfoot>`:''}</table></div>`;
 }
 /* sarlavhani bosib saralash: holat st={i,d}, konteynerga bir marta ulanadi */
@@ -1225,8 +1262,10 @@ async function render(fresh=true){if(fresh)S.fresh=true;
   if(renderP){renderAgain=true;return renderP}
   const m=$('#main');if(!m.children.length)m.innerHTML='<div class="empty">Загрузка…</div>';
   const dim=setTimeout(()=>m.classList.add('loading'),150);
+  const pg0=S.page,sc0=[...m.querySelectorAll('.gridwrap,.xdlgw')].map(w=>[w.scrollTop,w.scrollLeft]),ms0=m.scrollTop;
   renderP=(async()=>{do{renderAgain=false;try{await R[S.page](m)}catch(e){console.error(e);sentryErr(e,{page:S.page});m.innerHTML=`<div class="card red">Ошибка: ${esc(e.message||e)}</div>`}}while(renderAgain)})();
-  try{await renderP}finally{renderP=null;clearTimeout(dim);m.classList.remove('loading')}}
+  try{await renderP}finally{renderP=null;clearTimeout(dim);m.classList.remove('loading');
+    if(S.page===pg0){m.scrollTop=ms0;[...m.querySelectorAll('.gridwrap,.xdlgw')].forEach((w,i)=>{const v=sc0[i];if(v){w.scrollTop=v[0];w.scrollLeft=v[1]}})}}}
 const R={};
 /* ochiq zakazda Себест kiritilmagan qatorlar — zapchastning hozirgi Себест'i olinadi (narx kiritilgach summa o'zi chiqadi) */
 const fillOrderCost=os=>{for(const o of os||[])if(o&&(o.status==='zakaz'||o.status==='yolda'))for(const i of o.order_items||[])if(i.cost_usd==null){const c=partById(i.part_id)?.sebest_usd;if(c!=null)i.cost_usd=Number(c)}return os};
@@ -2523,7 +2562,7 @@ function xDecorate(t){
       if(span===1&&!c.querySelector('button,input')&&xTxt(c)&&!c.querySelector('.xfb'))c.insertAdjacentHTML('beforeend',`<button type="button" class="xfb" data-xfc="${ci}" tabindex="-1" aria-label="Фильтр"><svg viewBox="0 0 10 10"><path fill="currentColor" d="M1 3h8L5 8z"/></svg></button>`);
       ci+=span}
     xWidths(t)}
-  xNumber(t);xSticky(t)}
+  xNumber(t);if(!t._xst){t._xst=1;xSticky(t)}}
 function xNumber(t){let n=0;for(const tr of t.rows){if(tr.classList.contains('xcols'))continue;n++;const rn=tr.cells[0];if(!rn||!rn.classList.contains('rn'))continue;
   const g=(rn.textContent.match(/[▾▸]/)||[''])[0],v=(g?g+' ':'')+n;if(rn.textContent!==v)rn.textContent=v;rn.dataset.xr=n}}
 function xSticky(t){let y=0;for(const tr of t.tHead.rows){const v=y+'px';if(tr.style.getPropertyValue('--xhtop')!==v)tr.style.setProperty('--xhtop',v);y+=tr.offsetHeight}}
@@ -2601,6 +2640,7 @@ function xAgg(){const el=$('#xAgg');if(!el)return;const t=XL.t,mx=t&&t.isConnect
 const xFltOf=t=>XL.flt[xTkey(t)]||(XL.flt[xTkey(t)]={});
 const xDataRows=t=>[...t.tBodies].flatMap(b=>[...b.rows]).filter(r=>!r.classList.contains('band')&&!r.classList.contains('xn')&&!r.querySelector('td.empty')&&r.cells[0]?.classList.contains('rn'));
 function xApplyFlt(t){const f=XL.flt[xTkey(t)],act=f&&Object.keys(f).length;let shown=0,total=0;
+  if(!act&&!t._xfa)return{act:0,shown:0,total:0};t._xfa=!!act;
   for(const tr of xDataRows(t)){let ok=true;if(act)for(const[c,set]of Object.entries(f)){const v=xTxt(xCellAt(tr,Number(c)));if(!set.has(v)){ok=false;break}}
     total++;if(ok)shown++;if(tr.classList.contains('xfh')===ok)tr.classList.toggle('xfh',!ok);const rn=tr.cells[0];if(rn&&rn.classList.contains('xf')!==!!act)rn.classList.toggle('xf',!!act)}
   /* guruh sarlavhasi: ostidagi qatorlar hammasi yashirilsa — u ham yashiriladi */
@@ -2907,7 +2947,7 @@ $('#xView').innerHTML=xGrp('Показать',`<div class="xcol">${xBtn('','За
   +xGrp('Масштаб',`${xBtn('','Увеличить','zoom',true,'data-xr="zin"')}${xBtn('','100%','zoom',true,'data-xr="z100"')}${xBtn('','Уменьшить','zoom',true,'data-xr="zout"')}`)
   +xGrp('Окно',`${xBtn('','Свернуть ленту','sel',true,'data-xr="rib"')}`);
 /* masshtab: varaqdagi shrift va qator balandligi */
-function xZoom(v){v=Math.max(50,Math.min(200,Math.round(v/10)*10));XL.zoom=v;const z=v/100;const m=$('#main');m.style.setProperty('--xz',z);$('#xZr').value=v;$('#xZv').textContent=v+' %';try{localStorage.setItem('sz_xz',String(v))}catch(_){}xMxReset();setTimeout(xPaint,30)}
+function xZoom(v){v=Math.max(50,Math.min(200,Math.round(v/10)*10));XL.zoom=v;const z=v/100;const m=$('#main');m.style.setProperty('--xz',z);$('#xZr').value=v;$('#xZv').textContent=v+' %';try{localStorage.setItem('sz_xz',String(v))}catch(_){}xMxReset();requestAnimationFrame(()=>xMain().querySelectorAll('table.grid[data-xl]').forEach(xSticky));setTimeout(xPaint,30)}
 $('#xZr').oninput=e=>xZoom(Number(e.target.value));$('#xZm').onclick=()=>xZoom(XL.zoom-10);$('#xZp').onclick=()=>xZoom(XL.zoom+10);$('#xZv').onclick=()=>xZoom(100);
 $('#xSave').onclick=()=>xSaveAll();
 $('#logoBtn').onclick=e=>{e.stopPropagation();go('dash')};$('#logoBtn').title='Главная';
@@ -2925,7 +2965,7 @@ function xRefresh(){xRaf=0;const m=xMain();if(!m)return;
   if(!XL.t&&first&&first.dataset.xl){const p=XL.pos[S.page];if(p){XL.t=first;XL.r=XL.r2=p.r;XL.c=XL.c2=p.c}else xFirstCell(first)}
   if(XL.wantEntry===S.page){XL.wantEntry=null;const te=[...m.querySelectorAll('table.grid[data-xl]')].find(x=>x._xe);if(te){xSelEntry(te);return}}if(XL.t)XL.tk=xTkey(XL.t);xPaint();xDirty();}
 const xSchedule=()=>{if(!xRaf)xRaf=requestAnimationFrame(xRefresh)};
-new MutationObserver(muts=>{if(muts.some(mu=>!(mu.target.closest&&mu.target.closest('.xselbox,.xrangebox,.xcopybox,tr.xcols'))&&![...mu.addedNodes].every(n=>n.nodeType===1&&n.matches?.('.xselbox,.xrangebox,.xcopybox,tr.xcols'))))xSchedule()}).observe($('#main'),{childList:true,subtree:true});
+new MutationObserver(muts=>{if(muts.some(mu=>{const t=mu.target;if(t.closest&&t.closest('.xselbox,.xrangebox,.xcopybox,tr.xcols,td,th'))return false;if(t.nodeType===3&&t.parentElement?.closest('td,th'))return false;return![...mu.addedNodes].every(n=>n.nodeType===1&&n.matches?.('.xselbox,.xrangebox,.xcopybox,tr.xcols'))}))xSchedule()}).observe($('#main'),{childList:true,subtree:true});
 addEventListener('resize',()=>{xMxReset();xMain().querySelectorAll('table.grid[data-xl]').forEach(xSticky);xPaint()});
 $('#main').addEventListener('scroll',()=>{},{passive:true});
 /* sahifa almashganda: tanlash va filtrlar o'sha varaqqa tegishli */
@@ -3204,7 +3244,7 @@ function xFootCalc(t){if(!t)return;const ft=t.tFoot?.rows[0];if(!ft)return;let c
   for(const td of[...ft.cells].slice(1)){const sp=td.colSpan||1;const f=td.dataset.xsum;if(f){let s=0;for(const tr of rows){const v=xNum(xTxt(xCellAt(tr,col)));if(v!=null)s+=v}
       const tx=f==='usd'?usd(s):f==='som'?som(s)+' сум':f==='int'?(s?som(s):''):xFmt(s);if(td.textContent!==tx)td.textContent=tx}col+=sp}}
 {const e0=xEdit;xEdit=function(box,cfg){const t=box?.querySelector('table.grid');if(t){t._xfm=0;xFootMark(t)}e0(box,cfg);if(t)xFootCalc(t)}}
-{const a0=xApplyFlt;xApplyFlt=function(t){xFootMark(t);const r=a0(t);xFootCalc(t);return r}}
+{const a0=xApplyFlt;xApplyFlt=function(t){xFootMark(t);const r=a0(t);if(r.act||t.querySelector('td.xchg'))xFootCalc(t);return r}}
 /* ---------- sarlavha qatori (Excel'dagidek) ---------- */
 (()=>{const su=$('#shell .suite');
   $('#xSave').insertAdjacentHTML('afterend',`<span class="xqs"><button type="button" class="xqa" id="xUndo" disabled aria-label="Отменить">${xi('undo')}</button><button type="button" class="xqm" id="xUndoM" disabled aria-label="Список отмены">▾</button></span>
@@ -3520,7 +3560,9 @@ $('#shell').classList.remove('xribmin');try{localStorage.setItem('sz_xrib','1')}
   b.innerHTML=d?'<svg class="xi" viewBox="0 0 24 24" fill="currentColor"><path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM11 1h2v3h-2zm0 19h2v3h-2zM1 11h3v2H1zm19 0h3v2h-3zM4.2 2.8l2.1 2.1-1.4 1.4-2.1-2.1zm13.5 13.5 2.1 2.1-1.4 1.4-2.1-2.1zM2.8 19.8l2.1-2.1 1.4 1.4-2.1 2.1zM16.3 6.3l2.1-2.1 1.4 1.4-2.1 2.1z"/></svg>':xi('moon');
   b.title=d?'Дневной режим':'Ночной режим';b.setAttribute('aria-label',b.title)};set();$('#meBox').before(b);
   b.onclick=()=>{$('#themeBtn').click();set()};new MutationObserver(set).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})})();
-sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'&&S.me){S.me=null;if(!$('#shell').classList.contains('hidden'))sessionExpired()}});
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-xmore]');if(!b)return;e.preventDefault();e.stopPropagation();XALL[b.dataset.xmore]=true;render(false)},true);
+{const fm=xFilterMenu;xFilterMenu=function(t,c,btn){const m=t.closest('.gridwrap')?.querySelector('[data-xmore]');if(m){XALL[m.dataset.xmore]=true;render(false).then(()=>toast('Показаны все строки — откройте фильтр ещё раз'));return}return fm(t,c,btn)}}
+sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'||ev==='SIGNED_IN'){SWR.m.clear();SWR.gen++}if(ev==='SIGNED_OUT'&&S.me){S.me=null;if(!$('#shell').classList.contains('hidden'))sessionExpired()}});
 boot();
 }
 </script>
