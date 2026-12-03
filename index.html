@@ -279,6 +279,17 @@ table.xs{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
 }
 @media(prefers-reduced-motion:reduce){nav{transition:none}}
 /* ===== telefon (≤600px): katta bosiladigan tugmalar, 16px maydonlar (iPhone kattalashtirmasin), pastdan chiqadigan oynalar ===== */
+/* ===== Telegram'dagidek ingichka aylantirish chizig'i: yo'lak ko'rinmaydi, sichqoncha ustiga kelganda yoki aylantirganda yumaloq ingichka chiziq chiqadi ===== */
+:root{--sbt:color-mix(in srgb,var(--ink) 28%,transparent);--sbh:color-mix(in srgb,var(--ink) 45%,transparent)}
+@supports (scrollbar-color:auto){
+  *{scrollbar-width:thin;scrollbar-color:transparent transparent}
+  *:hover,*:focus-within,.sbon{scrollbar-color:var(--sbt) transparent}
+}
+::-webkit-scrollbar{width:6px;height:6px;background:transparent}
+::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar-thumb{background:transparent;border-radius:6px}
+*:hover::-webkit-scrollbar-thumb,.sbon::-webkit-scrollbar-thumb{background:var(--sbt)}
+::-webkit-scrollbar-thumb:hover{background:var(--sbh)}
 /* yonga surish brauzerni «orqaga» o'tkazib yubormasin — u menyuni ochadi */
 html,body{overscroll-behavior-x:none}
 .more{display:none}.mo{display:none}
@@ -732,6 +743,8 @@ try{if(sessionStorage.getItem('sz_upd')){sessionStorage.removeItem('sz_upd');set
   document.addEventListener('touchend',end,{passive:true});
   document.addEventListener('touchcancel',()=>{if(mode==='drag'){nav.style.transition='';nav.style.transform=''}mode=null},{passive:true});
 })();
+/* aylantirilayotganda chiziq qisqa vaqt ko'rinib turadi (Telegram'dagidek), keyin o'zi yashirinadi */
+document.addEventListener('scroll',e=>{const t=e.target===document?document.documentElement:e.target;if(!t.classList)return;t.classList.add('sbon');clearTimeout(t._sbT);t._sbT=setTimeout(()=>t.classList.remove('sbon'),900)},true);
 function go(p){S.page=p;location.hash=p;document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p));render(false)}
 window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(S.me&&h&&h!==S.page&&PAGES.some(p=>p[0]===h))go(h)});
 
