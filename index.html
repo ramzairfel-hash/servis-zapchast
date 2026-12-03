@@ -842,6 +842,18 @@ table.grid{font:14px/1.2 var(--xfont);color:var(--xcelltx);width:auto;min-width:
  .grid td.ed input[type=date]::-webkit-calendar-picker-indicator,.grid td.xing input[type=date]::-webkit-calendar-picker-indicator{display:none}
  .dlg.xsheetdlg{width:100%}
 }
+
+/* Руководство (Настройки) */
+.guide{max-width:820px;padding:4px 2px 8px;line-height:1.5}
+.guide h3{font-size:15px;margin:16px 0 6px}
+.guide h3:first-child{margin-top:8px}
+.guide p{margin:4px 0}
+.guide ul,.guide ol{margin:4px 0;padding-left:22px}
+.guide li{margin:2px 0}
+.guide .gtab{width:auto;margin:6px 0}
+.guide .gtab{border-collapse:collapse;font-size:13px}
+.guide .gtab td,.guide .gtab th{padding:4px 10px;white-space:normal;border:1px solid var(--line);text-align:left}
+.guide .gtab th{background:var(--hd);font-weight:600}
 </style>
 <!-- Sentry: dasturdagi xatolarni avtomatik yozib boradi (zapchast.sentry.io, loyiha: airfel-sklad).
      Reklama bloklagich Sentry'ni to'xtatsa ham dastur odatdagidek ishlayveradi. -->
@@ -2392,6 +2404,52 @@ function hDetails(g){
     html+=`<h3 class="hh">Запчасти (${kids.length})</h3><table class="grid lines"><thead><tr><th>Запчасть</th>${ks.map(k=>`<th>${esc(H_F[k]||k)}</th>`).join('')}<th>Действие</th></tr></thead><tbody>${kids.map(e=>`<tr><td>${esc(partById((e.new_row||e.old_row).part_id)?.name||'')}</td>${ks.map(k=>`<td>${cell(e,k)}</td>`).join('')}<td>${H_OP[e.op]}</td></tr>`).join('')}</tbody></table>`}
   return html||'<p class="mut">Подробностей нет</p>';
 }
+/* «Руководство» — Настройки ichida ochiladigan qisqa qo'llanma (hamma rollarga) */
+const GUIDE_HTML=`
+<h3>Начало работы</h3>
+<p>Адрес программы: <b>servis-zapchast.vercel.app</b>. Войдите со своим логином и паролем.</p>
+<ul><li><b>Значок на экране:</b> внизу справа «Установить приложение».</li><li><b>Изменить ячейку:</b> двойной щелчок.</li><li><b>Новая запись:</b> пустая строка внизу таблицы.</li><li><b>Сохранить:</b> Ctrl+S.</li><li><b>Разделы:</b> листы внизу экрана.</li></ul>
+<h3>Главная</h3>
+<p>Сводка за месяц: продажи, оплаты, долг клиентов, склад и заказы в пути. Под суммами в сумах — то же в долларах по курсу дня.</p>
+<p>Ниже: <b>Нужно заказать</b> (чего не хватит на 3 месяца), <b>Товары в пути</b>, <b>Должники</b>. Нажмите на клиента или заказ — откроется карточка.</p>
+<h3>Запчасти</h3>
+<ul><li><b>Найти:</b> поле поиска — по названию или любому коду.</li><li><b>Добавить:</b> «+ Новая запчасть» → заполнить строку → «Сохранить».</li><li><b>Открыть карточку:</b> двойной щелчок по остатку.</li><li><b>Пересчитать склад:</b> «Инвентаризация» → вписать «Факт» → «Сохранить остатки».</li></ul>
+<p><b>Себестоимость считается сама:</b> Себест $ = цена USD + карго.</p>
+<ul><li>Турция: вписать цену в EUR, программа переведёт в USD. Карго $8 за кг.</li><li>Китай: вписать цену сразу в USD. Карго $4 за кг.</li></ul>
+<p>Нет цены закупки — нет себестоимости.</p>
+<h3>Заказы / Приход</h3>
+<p>Заказ проходит путь: <b>Заказано → В пути → Получено</b>. На склад запчасти попадают только после «Получено».</p>
+<ol><li>«+ Новый заказ» → запчасть и количество → «Сохранить». Можно загрузить из Excel.</li><li>Товар отправлен: «Открыть» → «Отметить «В пути»».</li><li>Товар пришёл: «Открыть» → «✓ Получено — на склад».</li></ol>
+<p>«нет цены» — у запчасти не вписана цена закупки.</p>
+<h3>Продажи</h3>
+<ol><li>«+ Продажа».</li><li>Клиент → тип (Новые / Б/У) → запчасть → количество. Цена подставится сама.</li><li>«Сохранить». Остаток уменьшится, долг клиента вырастет.</li></ol>
+<p><b>Если на складе не хватает</b>, программа предупредит «На складе недостаточно». Повторное нажатие «Сохранить» всё равно запишет продажу, и остаток уйдёт в минус.</p>
+<ul><li><b>Исправить:</b> двойной щелчок по цене или количеству → Ctrl+S.</li><li><b>Удалить ошибку:</b> щелчок по строке → «Удалить (ошибочная запись)».</li></ul>
+<p>Клиенту, подключённому к Telegram, о каждой продаже и исправлении приходит сообщение.</p>
+<h3>Клиенты и оплаты</h3>
+<p>Долг клиента = продажи − оплаты. Считается сам.</p>
+<ul><li><b>Новый клиент:</b> пустая строка внизу листа «Клиенты» → Ctrl+S.</li><li><b>Карточка клиента:</b> двойной щелчок по ячейке «Долг». Там история операций и кнопки «+ Продажа», «+ Оплата».</li><li><b>Принять оплату:</b> «+ Принять оплату» → клиент, сумма, способ → «Сохранить».</li></ul>
+<p><b>Подключить клиента к Telegram:</b></p>
+<ol><li>Карточка клиента → «Скопировать ссылку Telegram».</li><li>Отправить ссылку клиенту.</li><li>Клиент открывает её и нажимает «Start».</li></ol>
+<p>Дальше клиент сам получает сообщения о товаре, оплатах и долге.</p>
+<h3>Гарантия и склад Б/У</h3>
+<p>В акте три числа по мастеру и запчасти:</p>
+<ul><li><b>По акту</b> — сколько положено по акту Bitrix.</li><li><b>Выдано новых</b> — сколько новых отдали мастеру (уходит со склада бесплатно).</li><li><b>Возвращено б/у</b> — сколько старых вернул мастер (попадает на склад Б/У).</li></ul>
+<p>Новый акт: «+ Добавить акт» → заполнить строку → «Сохранить».</p>
+<p><b>Склад Б/У</b> — что делать с вернувшимися запчастями:</p>
+<ul><li>как новая → «Восстановить» (на основной склад);</li><li>неполная → «Продать со скидкой 30% / 50%»;</li><li>мусор → «Утилизировать».</li></ul>
+<h3>Поставщики и настройки</h3>
+<ul><li><b>Поставщики:</b> новый поставщик или модель котла — пустая строка внизу таблицы → Ctrl+S.</li><li><b>Курс валют:</b> обновляется сам каждый день. Можно вписать свой на сегодня.</li><li><b>Запас на складе:</b> на сколько месяцев считать «Нужно заказать» (сейчас 3).</li><li><b>Карго:</b> цена за 1 кг для Турции и Китая.</li><li><b>Аккаунты:</b> «+ Добавить аккаунт» → имя, логин, пароль, роль.</li><li><b>История:</b> кто, когда и что сделал.</li></ul>
+<table class="gtab"><thead><tr><th>Роль</th><th>Что может</th></tr></thead><tbody><tr><td>Сотрудник</td><td>Продажи, оплаты, приход, клиенты</td></tr><tr><td>Руководитель</td><td>+ удаление ошибочных записей</td></tr><tr><td>Администратор</td><td>Всё, включая аккаунты</td></tr></tbody></table>
+<h3>Отмена действий и резервная копия</h3>
+<ul><li><b>Отменить действие:</b> стрелка ↶ вверху слева (Ctrl+Z). Отменяет и уже сохранённое. Вернуть — ↷ (Ctrl+Y).</li><li><b>Резервная копия:</b> каждую ночь в 00:00 бот присылает файл со всеми данными только администратору. Копия прямо сейчас — написать боту /backup.</li></ul>
+<h3>Телефон и клавиши</h3>
+<p>На телефоне всё то же самое: двойное касание — изменить, широкие таблицы листаются влево-вправо.</p>
+<table class="gtab"><thead><tr><th>Клавиша</th><th>Действие</th></tr></thead><tbody><tr><td>Ctrl+S</td><td>Сохранить</td></tr><tr><td>Enter / Tab</td><td>Следующая ячейка</td></tr><tr><td>Esc</td><td>Отменить правку (второй раз — закрыть окно)</td></tr><tr><td>Ctrl+Z / Ctrl+Y</td><td>Отменить / вернуть</td></tr><tr><td>Ctrl+F</td><td>Поиск на листе</td></tr></tbody></table>`;
+function guideCard(box){
+  box.innerHTML=`<div class="card hcard" style="margin-bottom:12px"><button class="hhead" id="gTog" aria-expanded="false" aria-controls="gBody"><span class="hch">▸</span><h2>Руководство</h2><span class="mut" style="font-size:12px">как работать в программе</span></button><div id="gBody" class="guide" hidden>${GUIDE_HTML}</div></div>`;
+  const t=box.querySelector('#gTog'),b=box.querySelector('#gBody');
+  t.onclick=()=>{b.hidden=!b.hidden;t.setAttribute('aria-expanded',String(!b.hidden));t.querySelector('.hch').textContent=b.hidden?'▸':'▾'}}
 async function historyCard(box){
   const f=S.hf||(S.hf={per:'7',from:'',to:'',user:'',sec:'',s:'',lim:500});
   const users=(S.users||[]);let opened=false,loaded=false;
@@ -2477,6 +2535,7 @@ R.set=async m=>{
    ${grid([{t:'Имя',f:u=>esc(u.full_name)+`<small class="mo">${roleName(u.role)}${u.active?'':' · заблокирован'}</small>`},{t:'Логин',hm:1,f:u=>esc(u.login)},{t:'Роль',hm:1,f:u=>`<span class="tag ${u.role==='admin'?'t-g':u.role==='rukovoditel'?'t-b':'t-n'}">${roleName(u.role)}</span>`},{t:'Статус',hm:1,f:u=>u.active?'Активен':'<span class="red">Заблокирован</span>'},
      {t:'',f:u=>`<button class="btn sm" data-ed="${u.id}">Изменить</button> `+(u.id===S.me.id?'<span class="mut">вы</span>':`<button class="btn sm" data-ac="${u.id}">${u.active?'Заблокировать':'Разблокировать'}</button> <button class="btn sm dan" data-du="${u.id}" aria-label="Удалить" title="Удалить">×</button>`)}],users)}</div>`:''}
 
+  <div id="guideBox"></div>
   ${mgr()?'<div id="histBox"></div>':''}`;
   $('#myPw').onclick=()=>xPwDlg();
   m.querySelectorAll('input[name=navpos]').forEach(r=>r.onchange=()=>{try{localStorage.setItem('sz_navpos',r.value);localStorage.setItem('sz_navc','0')}catch(_){}applyNav();toast(r.value==='bottom'?'Меню теперь внизу':'Меню теперь слева')});
@@ -2513,6 +2572,7 @@ R.set=async m=>{
     m.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>editAcc(users.find(x=>x.id===b.dataset.ed)));
     m.querySelectorAll('[data-du]').forEach(b=>b.onclick=()=>confirmDlg("Удаление аккаунта","Учётная запись будет удалена полностью. Его записи останутся.",async()=>{await fn('users',{action:'delete',user_id:b.dataset.du});toast('Аккаунт удалён');render()}));
   }
+  if($('#guideBox'))guideCard($('#guideBox'));
   if(mgr()&&$('#histBox'))historyCard($('#histBox'));
 };
 
