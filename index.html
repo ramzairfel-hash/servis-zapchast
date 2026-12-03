@@ -833,6 +833,15 @@ table.grid{font:14px/1.2 var(--xfont);color:var(--xcelltx);width:auto;min-width:
  .xtouch .xstat #xDraft b{color:#fff!important}
  .xddi{font-size:15px}
 }
+
+/* Инвентаризация: guruh sarlavhasi birinchi qatorni yopmasin (sarlavha balandligi = 29px) */
+.inv thead th{height:29px!important;box-sizing:border-box}
+/* Telefon: sana ustuni ixcham (kalendar belgisisiz — bosilganda telefon o'zi kalendarni ochadi), kiritish oynasi ekran kengligida */
+@media (max-width:700px){
+ .grid td.ed input[type=date],.grid td.xing input[type=date]{min-width:92px;width:92px}
+ .grid td.ed input[type=date]::-webkit-calendar-picker-indicator,.grid td.xing input[type=date]::-webkit-calendar-picker-indicator{display:none}
+ .dlg.xsheetdlg{width:100%}
+}
 </style>
 <!-- Sentry: dasturdagi xatolarni avtomatik yozib boradi (zapchast.sentry.io, loyiha: airfel-sklad).
      Reklama bloklagich Sentry'ni to'xtatsa ham dastur odatdagidek ishlayveradi. -->
@@ -1271,10 +1280,10 @@ async function render(fresh=true){if(fresh)S.fresh=true;
   if(renderP){renderAgain=true;return renderP}
   const m=$('#main');if(!m.children.length)m.innerHTML='<div class="empty">Загрузка…</div>';
   const dim=setTimeout(()=>m.classList.add('loading'),150);
-  const pg0=S.page,sc0=[...m.querySelectorAll('.gridwrap,.xdlgw')].map(w=>[w.scrollTop,w.scrollLeft]),ms0=m.scrollTop;
+  const pg0=S.page,same=render._pg===S.page,sc0=[...m.querySelectorAll('.gridwrap,.xdlgw')].map(w=>[w.scrollTop,w.scrollLeft]),ms0=m.scrollTop;
   renderP=(async()=>{do{renderAgain=false;try{await R[S.page](m)}catch(e){console.error(e);sentryErr(e,{page:S.page});m.innerHTML=`<div class="card red">Ошибка: ${esc(e.message||e)}</div>`}}while(renderAgain)})();
   try{await renderP}finally{renderP=null;clearTimeout(dim);m.classList.remove('loading');
-    if(S.page===pg0){m.scrollTop=ms0;[...m.querySelectorAll('.gridwrap,.xdlgw')].forEach((w,i)=>{const v=sc0[i];if(v){w.scrollTop=v[0];w.scrollLeft=v[1]}})}}}
+    if(S.page===pg0){if(same){m.scrollTop=ms0;[...m.querySelectorAll('.gridwrap,.xdlgw')].forEach((w,i)=>{const v=sc0[i];if(v){w.scrollTop=v[0];w.scrollLeft=v[1]}})}else m.scrollTop=0;render._pg=S.page}}}
 const R={};
 /* ochiq zakazda Себест kiritilmagan qatorlar — zapchastning hozirgi Себест'i olinadi (narx kiritilgach summa o'zi chiqadi) */
 const fillOrderCost=os=>{for(const o of os||[])if(o&&(o.status==='zakaz'||o.status==='yolda'))for(const i of o.order_items||[])if(i.cost_usd==null){const c=partById(i.part_id)?.sebest_usd;if(c!=null)i.cost_usd=Number(c)}return os};
@@ -1617,7 +1626,7 @@ R.orders=async m=>{
         :`<th colspan="${b-a}" class="ogc"><span class="ogl"></span><span class="ogt">${OGT[g][0]}</span><button type="button" class="ogb" data-og="${g}" title="${OGT[g][1]}">−</button></th>`;a=b}
     og+='</tr>';
     $('#og').innerHTML=`<table class="grid pt orl"><thead>${phone?'':og}<tr class="hd"><th class="rn"></th>${cols.map(c=>`<th class="${c.n?'n':''}${c.ph?' ph':''}">${c.t}</th>`).join('')}</tr></thead><tbody>${h||`<tr><td colspan="${n+1}" class="empty">${orders.length?(f.st==='open'?'Открытых заказов нет — выберите «Все заказы»':'Ничего не найдено'):'Заказов пока нет'}</td></tr>`}</tbody>
-      ${cnt?`<tfoot><tr><td class="rn"></td>${cols.map(c=>`<td class="${c.n?'n':''}${c.ph?' ph':''}">${c.t==='Наименование'?`Заказов: ${cnt}`:c.t==='Заказано'?tq:c.t==='Сумма $'?(tn?`${ts?usd(ts)+' · ':''}без цены ${tn} поз.`:usd(ts)):''}</td>`).join('')}</tr></tfoot>`:''}</table>`;
+      ${cnt?`<tfoot><tr><td class="rn"></td>${cols.map(c=>`<td class="${c.n?'n':''}${c.ph?' ph':''}">${c.t==='Наименование'?`Заказов: ${cnt}${tn?` · без цены ${tn} поз.`:''}`:c.t==='Заказано'?tq:c.t==='Сумма $'?(ts||!tn?usd(ts):''):''}</td>`).join('')}</tr></tfoot>`:''}</table>`;
     xEntry($('#og'),'orders',cols);xEdit($('#og'),XEDIT.orders(cols,oi))};
   $('#og').onclick=e=>{const g=e.target.closest('[data-og]');if(g){const k=Number(g.dataset.og);ogH[k]=!ogH[k];try{localStorage.setItem('sz_oog'+k,ogH[k]?'1':'0')}catch(_){}draw();return}
     const b=e.target.closest('[data-open]');if(b)return openOrder(Number(b.dataset.open));
@@ -3517,10 +3526,13 @@ function xSheetDlg(kind,pre){const C0=XDLG[kind]();const key='dlg_'+C0.key;const
   xeMount(t,C);XE[key].page='dlg';xDirty();
   const ins=()=>[...t.querySelectorAll('tr.xn td.ed input')];
   const focus=i=>{if(!i)return;i.focus();try{i.select()}catch(_){}i.closest('td')?.scrollIntoView({block:'nearest',inline:'nearest'})};
+  ov.addEventListener('focusin',e=>{const i=e.target.closest?.('.xdlg tr.xn td.ed input');if(i)i._xv=i.value});
   ov.addEventListener('keydown',e=>{const i=e.target.closest?.('.xdlg tr.xn td.ed input');
     if(e.key==='Escape'&&XDD.inp){e.preventDefault();e.stopPropagation();xddClose();return}
     if((e.ctrlKey||e.metaKey)&&(e.key==='s'||e.key==='S'||e.key==='ы'||e.key==='Ы')){e.preventDefault();e.stopPropagation();ov.querySelector('[data-ok]').click();return}
     if(!i)return;
+    /* Excel kabi: Esc — katakdagi o'zgarishni bekor qiladi (oyna yopilmaydi); ikkinchi Esc — oynani yopadi */
+    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(i._xv!=null&&i.value!==i._xv){i.value=i._xv;i.dispatchEvent(new Event('input',{bubbles:true}))}i.blur();return}
     if(e.key==='Tab'||(e.key==='Enter'&&!e.shiftKey)){e.preventDefault();e.stopPropagation();const back=e.shiftKey;const rx=i.closest('tr').dataset.xn,kx=i.dataset.xk;i.blur();
       {const L=ins();const cur=L.findIndex(x=>x.closest('tr').dataset.xn===rx&&x.dataset.xk===kx);focus(L[cur+(back?-1:1)])}return}
     if((e.key==='ArrowDown'||e.key==='ArrowUp')&&i.type!=='date'){e.preventDefault();const tr=i.closest('tr');const nx=e.key==='ArrowDown'?tr.nextElementSibling:tr.previousElementSibling;
