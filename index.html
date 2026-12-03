@@ -806,6 +806,7 @@ table.grid{font:14px/1.2 var(--xfont);color:var(--xcelltx);width:auto;min-width:
 #xTabs [data-rt=file],#xTabs [data-rt=home],#xTabs [data-rt=ins]{display:none!important}
 #xTabs{display:none!important}
 .xrib .xribc{display:none!important}
+#shell .suite #xTheme{padding:4px 8px!important;margin-right:4px}#shell .suite #xTheme .xi{width:17px;height:17px}
 </style>
 <!-- Sentry: dasturdagi xatolarni avtomatik yozib boradi (zapchast.sentry.io, loyiha: airfel-sklad).
      Reklama bloklagich Sentry'ni to'xtatsa ham dastur odatdagidek ishlayveradi. -->
@@ -3492,6 +3493,11 @@ const xPwDlg=$('#meBox').onclick;{const pw=xPwDlg;$('#meBox').onclick=e=>{const 
 /* yorliqlar qatori yo'q: lenta doim ochiq; kerakli tugmalar asosiy lentada (Обновить, Всё в Excel) va ism menyusida */
 $('#shell').classList.remove('xribmin');try{localStorage.setItem('sz_xrib','1')}catch(_){}
 {const h0=xRibbonHome;xRibbonHome=function(cmd){h0(cmd);const home=$('#xHome');if(!home.querySelector('[data-g=svc]'))home.insertAdjacentHTML('beforeend',`<div class="xgrp" data-g="svc"><div class="xgb"><div class="xcol">${xBtn('','Обновить','ref',false,'data-xr="ref" title="Загрузить свежие данные"')}${xBtn('','Всё в Excel','xls',false,'data-xr="exp" title="Все данные программы в одном файле Excel"')}</div></div></div>`)}}
+/* tungi rejim tugmasi — tepada, ism yonida (oy / quyosh) */
+(()=>{const b=document.createElement('button');b.type='button';b.id='xTheme';b.className='xqa';const set=()=>{const d=document.documentElement.dataset.theme==='dark';
+  b.innerHTML=d?'<svg class="xi" viewBox="0 0 24 24" fill="currentColor"><path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM11 1h2v3h-2zm0 19h2v3h-2zM1 11h3v2H1zm19 0h3v2h-3zM4.2 2.8l2.1 2.1-1.4 1.4-2.1-2.1zm13.5 13.5 2.1 2.1-1.4 1.4-2.1-2.1zM2.8 19.8l2.1-2.1 1.4 1.4-2.1 2.1zM16.3 6.3l2.1-2.1 1.4 1.4-2.1 2.1z"/></svg>':xi('moon');
+  b.title=d?'Дневной режим':'Ночной режим';b.setAttribute('aria-label',b.title)};set();$('#meBox').before(b);
+  b.onclick=()=>{$('#themeBtn').click();set()};new MutationObserver(set).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})})();
 sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'&&S.me){S.me=null;if(!$('#shell').classList.contains('hidden'))sessionExpired()}});
 boot();
 }
