@@ -2688,7 +2688,7 @@ document.addEventListener('click',e=>{if(XL.pass||!e.target.closest('#main'))ret
   if(cell.classList.contains('rn')){e.stopPropagation();return}
   if(xedSpec(cell)){e.stopPropagation();e.preventDefault();return}
   const tr=cell.parentElement;if(!XL.wasActive&&e.detail<2&&(tr.classList.contains('click')||tr.onclick||tr.closest('[id]')?.onclick)){e.stopPropagation();e.preventDefault()}},true);
-document.addEventListener('contextmenu',e=>{const cell=xCellOf(e.target);if(!cell||e.target.closest('input,textarea'))return;e.preventDefault();
+document.addEventListener('contextmenu',e=>{const cell=xCellOf(e.target);if(!cell||(e.target.closest('input,textarea')&&!cell.closest('tr.xn')))return;e.preventDefault();
   const ix=xIdx(cell);if(ix){const R=xRange();const inR=R&&R.t===ix.t&&ix.r>=R.r1&&ix.r<=R.r2&&ix.c>=R.c1&&ix.c<=R.c2;if(!inR)xSel(ix.t,ix.r,ix.c,{scroll:false})}xCtx(e,cell)});
 /* ustun kengligi: harf sarlavhasining o'ng chetini sudrash */
 function xResizeStart(e,lt){e.preventDefault();e.stopPropagation();const t=lt.closest('table'),c=Number(lt.dataset.xc),fh=xCellAt(xFieldRow(t),c),x0=e.clientX,w0=lt.getBoundingClientRect().width;
@@ -2776,7 +2776,7 @@ const XD={},XE={};
 const xdUser=()=>S.me?.id||'';
 function xdLoad(key){if(XD[key])return XD[key];let a=[];try{a=JSON.parse(localStorage.getItem('sz_xd_'+xdUser()+'_'+key)||'[]')}catch(e){}return XD[key]=Array.isArray(a)?a:[]}
 function xdStore(key){try{const a=(XD[key]||[]).filter(d=>!xdEmpty(d));if(a.length)localStorage.setItem('sz_xd_'+xdUser()+'_'+key,JSON.stringify(a));else localStorage.removeItem('sz_xd_'+xdUser()+'_'+key)}catch(e){}xDirty()}
-const xdEmpty=d=>!Object.entries(d).some(([k,v])=>!k.startsWith('_')&&k!=='d'&&k!=='t'&&String(v??'').trim()!=='');
+const xdEmpty=d=>!Object.entries(d).some(([k,v])=>!k.startsWith('_')&&k!=='d'&&k!=='t'&&k!=='pid'&&String(v??'').trim()!=='');
 function xDirty(){const a=typeof xedCount==='function'?xedCount(S.page):0;let b=0;for(const k of Object.keys(XE))if(XE[k].page===S.page)b+=xdLoad(k).filter(d=>!xdEmpty(d)).length;const n=a+b;
   $('#xSave').classList.toggle('dirty',n>0);const el=$('#xDraft');const v=n?`Не сохранено: ${[a?`ячеек <b>${a}</b>`:'',b?`новых строк <b>${b}</b>`:''].filter(Boolean).join(', ')} — Ctrl+S`:'';if(el.innerHTML!==v)el.innerHTML=v;
   document.querySelectorAll('[data-xsave]').forEach(b=>{b.disabled=!n;const l=b.querySelector('.xl');if(l)l.textContent=n?`Сохранить (${n})`:'Сохранить'})}
@@ -2802,7 +2802,9 @@ function xeMount(t,cfg){if(!t)return;XE[cfg.key]={...cfg,page:S.page};const D=xd
     body.addEventListener('input',e=>{const inp=e.target.closest('tr.xn [data-xk]');if(!inp)return;const tr=inp.closest('tr'),i=Number(tr.dataset.xn),k=inp.dataset.xk,C=XE[tr.closest('table')._xeKey];if(!C)return;const D=xdLoad(C.key),d=D[i];if(!d)return;
       d[k]=inp.value;tr.closest('table')._xe.upd(i);if(i===D.length-1&&!xdEmpty(d))tr.closest('table')._xe.more();xdStore(C.key)});
     body.addEventListener('change',e=>{const inp=e.target.closest('tr.xn [data-xk]');if(!inp)return;const tr=inp.closest('tr'),i=Number(tr.dataset.xn),k=inp.dataset.xk,tb=tr.closest('table'),C=XE[tb._xeKey];if(!C)return;const D=xdLoad(C.key),d=D[i];if(!d)return;
-      d[k]=inp.value;if(C.fix)C.fix(d,k);tb._xe.upd(i);if(i===D.length-1&&!xdEmpty(d))tb._xe.more();xdStore(C.key);tb._mx=null;xPaint()})}
+      d[k]=inp.value;if(!String(d[k]).trim()&&C.dep?.[k]){C.dep[k].forEach(f=>d[f]='');delete d.pid}if(C.fix)C.fix(d,k);tb._xe.upd(i);
+      /* qator bo'shab qolsa — pastdagi ortiqcha bo'sh qator olib tashlanadi */
+      if(xdEmpty(d)&&i===D.length-2&&xdEmpty(D[D.length-1])){D.pop();tb.querySelector(`tr.xn[data-xn="${D.length}"]`)?.remove();tb._mx=null;xNumber(tb)}if(i===D.length-1&&!xdEmpty(d))tb._xe.more();xdStore(C.key);tb._mx=null;xPaint()})}
   t._xeKey=cfg.key;t._mx=null;xNumber(t);xDirty()}
 /* saqlash: shu varaqdagi barcha yangi qatorlar */
 async function xSaveAll(fromAsk){const ae=document.activeElement;if(ae?.closest?.('#main td.ed'))ae.blur();
@@ -2923,7 +2925,7 @@ function xSelEntry(t){if(!t)return;t._mx=null;const mx=xMx(t);if(!mx)return;cons
 /* birinchi ochilganda — kursor pastdagi bo'sh qatorga (Excel jurnalidagi kabi) */
 function xEntryFirst(box){if(!XL.pos[S.page])XL.wantEntry=S.page}
 const XCFG={
- sales:()=>({key:'sales',blank:()=>({d:today(),t:'Новые'}),
+ sales:()=>({key:'sales',dep:{p:['q','pr']},blank:()=>({d:today(),t:'Новые'}),
   cols:[{t:'Дата',in:{k:'d',type:'date'}},{t:'№',n:1,calc:()=>'<span class="mut">новая</span>'},{t:'Клиент',in:{k:'c',list:'xdlC',ph:'Клиент…'}},{t:'Тип',in:{k:'t',type:'select',opts:XT_SALE}},
    {t:'Запчасть',in:{k:'p',list:'xdlP',ph:'Запчасть: название или код…'}},{t:'Кол-во',n:1,in:{k:'q',type:'num'}},{t:'Цена, сум',n:1,in:{k:'pr',type:'num'}},
    {t:'Сумма, сум',n:1,calc:d=>som(num(d.q)*num(d.pr))},{t:'Примечание',in:{k:'n'}}],
@@ -2949,7 +2951,7 @@ const XCFG={
   cols:[{t:'Клиент',in:{k:'name',ph:'Новый клиент…'}},{t:'Ответственный',in:{k:'contact'}},{t:'Телефон',in:{k:'phone'}},{t:'Долг, сум',n:1,calc:()=>'0'},{t:'',hm:1,n:1,calc:()=>''},{t:'',hm:1,calc:()=>'<span class="mut">нет</span>'}],
   check:d=>{const n=String(d.name||'').trim();if(!n)return{k:'name',msg:'Введите название клиента'};if(S.clients.some(c=>c.name.trim().toLowerCase()===n.toLowerCase()))return{k:'name',msg:`Клиент «${n}» уже есть`};return null},
   save:async L=>{await q(sb.from('clients').insert(L.map(d=>({name:d.name.trim(),type:'master',contact:(d.contact||'').trim()||null,phone:(d.phone||'').trim()||null,active:true}))));return L.length}}),
- acts:mg=>({key:'acts',blank:()=>({d:today()}),
+ acts:mg=>({key:'acts',dep:{p:['a','nw','u']},blank:()=>({d:today()}),
   cols:[{t:'Дата',in:{k:'d',type:'date'}},{t:'Мастер',in:{k:'c',list:'xdlC',ph:'Мастер…'}},{t:'Запчасть',in:{k:'p',list:'xdlP',ph:'Запчасть: название или код…'}},
    {t:'По акту',n:1,in:{k:'a',type:'num'}},{t:'Выдано новых',n:1,in:{k:'nw',type:'num'}},{t:'Возвращено б/у',n:1,in:{k:'u',type:'num'}},
    {t:'Статус',calc:d=>{const a=num(d.a),n=num(d.nw),u=num(d.u);return a?wStatus({qty_act:a,qty_new:n,qty_used:u}):''}},{t:'',hm:1,ht:1,n:1,calc:d=>num(d.a)-num(d.nw)||''},{t:'',hm:1,ht:1,n:1,calc:d=>num(d.a)-num(d.u)||''},...(mg?[{t:'',hm:1,calc:()=>''}]:[])],
@@ -3103,7 +3105,7 @@ const XEDIT={
 Object.assign(XCFG,{
  orders:cols=>{const P=d=>xPD(d);const cell={'Manufacturing Code':p=>esc(codeList(p.mfg_code)[0]||''),'Part Code':p=>esc(codeList(p.code)[0]||''),'Tanımlama':p=>esc(p.name_tr||''),'Description':p=>esc(p.name_en||''),
     'Модель':p=>esc(p.product||''),'Группа':p=>esc(grpName(p.grp)),'Остаток':p=>p.qty,'В пути':p=>p.on_way||''};
-  return{key:'orders',blank:()=>({}),
+  return{key:'orders',dep:{p:['q','c']},blank:()=>({}),
    cols:cols.map(c=>{const b={t:c.t,n:c.n,cls:[c.c,c.ph?'ph':''].filter(Boolean).join(' ')};
      if(c.t==='Наименование')return{...b,in:{k:'p',list:'xdlP',ph:'Новый заказ: запчасть (название или код)…'}};
      if(c.t==='Заказано')return{...b,in:{k:'q',type:'num'}};
