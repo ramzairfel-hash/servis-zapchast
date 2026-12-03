@@ -803,6 +803,7 @@ table.grid{font:14px/1.2 var(--xfont);color:var(--xcelltx);width:auto;min-width:
 .xgrp>.xgl{display:none!important}
 .xpanel{min-height:76px!important;padding-bottom:4px!important}
 .xgrp[hidden],.xrb[hidden],.xpanel .btn[hidden]{display:none!important}
+#xTabs [data-rt=file],#xTabs [data-rt=home],#xTabs [data-rt=ins]{display:none!important}
 </style>
 <!-- Sentry: dasturdagi xatolarni avtomatik yozib boradi (zapchast.sentry.io, loyiha: airfel-sklad).
      Reklama bloklagich Sentry'ni to'xtatsa ham dastur odatdagidek ishlayveradi. -->
@@ -2395,7 +2396,7 @@ R.set=async m=>{
      {t:'',f:u=>`<button class="btn sm" data-ed="${u.id}">Изменить</button> `+(u.id===S.me.id?'<span class="mut">вы</span>':`<button class="btn sm" data-ac="${u.id}">${u.active?'Заблокировать':'Разблокировать'}</button> <button class="btn sm dan" data-du="${u.id}" aria-label="Удалить" title="Удалить">×</button>`)}],users)}</div>`:''}
 
   ${mgr()?'<div id="histBox"></div>':''}`;
-  $('#myPw').onclick=()=>$('#meBox').click();
+  $('#myPw').onclick=()=>xPwDlg();
   m.querySelectorAll('input[name=navpos]').forEach(r=>r.onchange=()=>{try{localStorage.setItem('sz_navpos',r.value);localStorage.setItem('sz_navc','0')}catch(_){}applyNav();toast(r.value==='bottom'?'Меню теперь внизу':'Меню теперь слева')});
   /* akkauntni tahrirlash: admin — istalgan xodimni (ism, login, rol, parol); boshqalar — o'zini (ism, login, parol) */
   const editAcc=u=>{const self=u.id===S.me.id,canRole=admin()&&!self;
@@ -2862,7 +2863,7 @@ $('#xRib').addEventListener('click',async e=>{const b=e.target.closest('[data-xr
   else if(a==='dark')$('#themeBtn').click();else if(a==='hdr'){XL.hdr=!XL.hdr;$('#shell').classList.toggle('xnohdr',!XL.hdr);try{localStorage.setItem('sz_xhdr',XL.hdr?'1':'0')}catch(_){}xMxReset();xMain().querySelectorAll('table.grid[data-xl]').forEach(xSticky);setTimeout(xPaint,30)}
   else if(a==='fxbar'){const h=$('#shell').classList.toggle('xnofx');try{localStorage.setItem('sz_xfx',h?'0':'1')}catch(_){}}
   else if(a==='z100')xZoom(100);else if(a==='zin')xZoom(XL.zoom+10);else if(a==='zout')xZoom(XL.zoom-10);
-  else if(a==='rib')xRibMin();else if(a==='exp')$('#expAll').click();else if(a==='pwd')$('#meBox').click();else if(a==='out')$('#logoutBtn').click();else if(a==='inst')installApp?.()});
+  else if(a==='rib')xRibMin();else if(a==='exp')$('#expAll').click();else if(a==='pwd')xPwDlg();else if(a==='out')$('#logoutBtn').click();else if(a==='inst')installApp?.()});
 /* lenta yorliqlari */
 function xRibTab(k){document.querySelectorAll('#xTabs [data-rt]').forEach(b=>b.classList.toggle('on',b.dataset.rt===k));document.querySelectorAll('#xRib .xpanel').forEach(p=>p.classList.toggle('hidden',p.dataset.p!==k));
   if($('#shell').classList.contains('xribmin')&&k!=='home')$('#shell').classList.remove('xribmin')}
@@ -3235,7 +3236,7 @@ function xBackstage(sec='info'){let ov=$('#xBack');if(!ov){ov=document.createEle
     ov.addEventListener('click',async e=>{const b=e.target.closest('[data-b]');if(!b)return;const a=b.dataset.b;
       if(a==='back'){ov.remove();return}if(a==='info'||a==='acc'){xBackstage(a);return}if(a==='th'){$('#themeBtn').click();xBackstage('acc');return}
       ov.remove();if(a==='save')xSaveAll();else if(a==='exp')$('#expAll').click();else if(a==='print')setTimeout(()=>window.print(),50);else if(a==='ref'){await loadAll(true);render()}
-      else if(a==='set')go('set');else if(a==='inst')installApp?.();else if(a==='out')xGuard(()=>$('#logoutBtn').click());else if(a==='pwd')$('#meBox').click()});
+      else if(a==='set')go('set');else if(a==='inst')installApp?.();else if(a==='out')xGuard(()=>$('#logoutBtn').click());else if(a==='pwd')xPwDlg()});
     document.addEventListener('keydown',function k(e){if(e.key==='Escape'&&$('#xBack')){e.preventDefault();$('#xBack').remove()}if(!$('#xBack'))document.removeEventListener('keydown',k)})}
   const name=(PAGES.find(p=>p[0]===S.page)||['',''])[1],dark=document.documentElement.dataset.theme==='dark';
   const it=(k,l,ic)=>`<button type="button" data-b="${k}" class="${k===sec?'on':''}">${ic?xi(ic):''}<span>${l}</span></button>`;
@@ -3473,6 +3474,16 @@ document.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey||!S
 /* «Главная» varag'ida lenta bo'sh qolmasin — «Вставка»dagi yozuv tugmalari */
 {const h0=xRibbonHome;xRibbonHome=function(cmd){h0(cmd);const home=$('#xHome');if(S.page==='dash'&&!home.querySelector('[data-ins]')){const g=$('#xIns .xgrp')?.cloneNode(true);if(g)home.prepend(g)}}}
 $('#xHome').addEventListener('click',e=>{const b=e.target.closest('[data-ins]');if(b){e.stopPropagation();$('#xIns').querySelector(`[data-ins="${b.dataset.ins}"]`)?.click()}});
+/* yorliqlar: faqat Данные · Вид · Справка. Asosiy lenta (bo'lim tugmalari) doim ko'rinadi;
+   yorliqni bosish — uning tugmalari, yana bosish yoki boshqa bo'limga o'tish — asosiy lentaga qaytadi */
+$('#xTabs').addEventListener('click',e=>{const b=e.target.closest('[data-rt]');if(!b||b.dataset.rt==='file')return;
+  if(b.classList.contains('on')&&b.dataset.rt!=='home'){e.stopImmediatePropagation();xRibTab('home')}},true);
+addEventListener('hashchange',()=>xRibTab('home'));
+/* ism (doiracha) bosilsa — hisob menyusi: parol, mavzu, sozlamalar, chiqish */
+const xPwDlg=$('#meBox').onclick;{const pw=xPwDlg;$('#meBox').onclick=e=>{const r=e.currentTarget.getBoundingClientRect();const dark=document.documentElement.dataset.theme==='dark';
+  xMenu(r.right-230,r.bottom+2,`<div class="xhh">${esc(S.me?.full_name||'')} · ${esc(roleName(S.me?.role))}</div><button data-a="pw">${xi('key')}Сменить пароль</button><button data-a="th">${xi('moon')}${dark?'Светлая тема':'Тёмная тема'}</button>
+    <button data-a="set">${xi('gear')}Параметры</button>${$('#nav .inst')?`<button data-a="inst">${xi('dl')}Установить приложение</button>`:''}<hr><button data-a="out">${xi('out')}Выйти</button>`,
+   {onClick:ev=>{const a=ev.target.closest('[data-a]')?.dataset.a;if(!a)return;xMenuClose();if(a==='pw')pw();else if(a==='th')$('#themeBtn').click();else if(a==='set')go('set');else if(a==='inst')installApp?.();else if(a==='out')xGuard(()=>$('#logoutBtn').click())}})};$('#meBox').title='Учётная запись'}
 sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'&&S.me){S.me=null;if(!$('#shell').classList.contains('hidden'))sessionExpired()}});
 boot();
 }
