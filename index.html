@@ -800,6 +800,9 @@ table.grid{font:14px/1.2 var(--xfont);color:var(--xcelltx);width:auto;min-width:
 .xdlg thead th{position:sticky;top:0;z-index:2}
 .xdlg .xreq{color:#c42b1c;margin-left:2px}
 .xdlgh{font-size:12px;margin:8px 0 0}
+.xgrp>.xgl{display:none!important}
+.xpanel{min-height:76px!important;padding-bottom:4px!important}
+.xgrp[hidden],.xrb[hidden],.xpanel .btn[hidden]{display:none!important}
 </style>
 <!-- Sentry: dasturdagi xatolarni avtomatik yozib boradi (zapchast.sentry.io, loyiha: airfel-sklad).
      Reklama bloklagich Sentry'ni to'xtatsa ham dastur odatdagidek ishlayveradi. -->
@@ -2855,7 +2858,7 @@ $('#xRib').addEventListener('click',async e=>{const b=e.target.closest('[data-xr
   else if(a==='az'||a==='za'){if(!t)return toast('Выделите ячейку в столбце',true);xSortCol(t,XL.c,a==='az'?1:-1)}
   else if(a==='nf'){xMain().querySelectorAll('table.grid[data-xl]').forEach(x=>{XL.flt[xTkey(x)]={};xApplyFlt(x);xAfterFilter(x)})}
   else if(a==='save')xSaveAll();
-  else if(a==='ref'){render()}else if(a==='flt'){$('#shell').classList.toggle('xnoflt')}
+  else if(a==='ref'){(async()=>{busy(1);try{await loadAll(true);await render();toast('Данные обновлены')}finally{busy(-1)}})()}else if(a==='flt'){$('#shell').classList.toggle('xnoflt')}
   else if(a==='dark')$('#themeBtn').click();else if(a==='hdr'){XL.hdr=!XL.hdr;$('#shell').classList.toggle('xnohdr',!XL.hdr);try{localStorage.setItem('sz_xhdr',XL.hdr?'1':'0')}catch(_){}xMxReset();xMain().querySelectorAll('table.grid[data-xl]').forEach(xSticky);setTimeout(xPaint,30)}
   else if(a==='fxbar'){const h=$('#shell').classList.toggle('xnofx');try{localStorage.setItem('sz_xfx',h?'0':'1')}catch(_){}}
   else if(a==='z100')xZoom(100);else if(a==='zin')xZoom(XL.zoom+10);else if(a==='zout')xZoom(XL.zoom-10);
@@ -2883,7 +2886,7 @@ $('#logoBtn').onclick=e=>{e.stopPropagation();go('dash')};$('#logoBtn').title='�
 /* ---------- har bir chizishdan keyin ---------- */
 let xRaf=0;
 function xRefresh(){xRaf=0;const m=xMain();if(!m)return;
-  {const has=!!m.querySelector('table.grid');document.querySelectorAll('#xRib [data-xr=az],#xRib [data-xr=za],#xRib [data-xr=nf],#xRib [data-xr=sortm],#xRib [data-xr=findm]').forEach(b=>{b.disabled=!has;b.title=has?'':'На этом листе нет таблицы'})}
+  setTimeout(()=>{const has=!!m.querySelector('table.grid');document.querySelectorAll('#xRib [data-xr=az],#xRib [data-xr=za],#xRib [data-xr=nf],#xRib [data-xr=sortm],#xRib [data-xr=findm]').forEach(b=>{b.hidden=!has});document.querySelectorAll('#xRib .xgrp').forEach(g=>{const bs=[...g.querySelectorAll('button,input,select')];g.hidden=bs.length>0&&bs.every(b=>b.hidden)})},0);
   if(m.dataset.page!==S.page)m.dataset.page=S.page;
   const name=(PAGES.find(p=>p[0]===S.page)||['',''])[1];const tt=`${name} - Сервис Запчасти`;if($('#xTitle').textContent!==tt)$('#xTitle').textContent=tt;if(document.title!==tt)document.title=tt;
   const cmd=m.querySelector('.cmd');if(cmd)xRibbonHome(cmd);else if($('#xHome')._page!==S.page){$('#xHome')._page=S.page;xRibbonHome(null)}
@@ -3216,7 +3219,7 @@ $('#xRib').append($('#xRibC'));
 $('#xIns').innerHTML=xGrp('Записи',`${xBtn('','Продажа','cart',true,'data-ins="sales"')}${xBtn('','Оплата','pay',true,'data-ins="pays"')}${xBtn('','Заказ','truck',true,'data-ins="orders"')}${xBtn('','Акт гарантии','shield',true,'data-ins="warr"')}`)
   +xGrp('Справочники',`${xBtn('','Клиент','person',true,'data-ins="clients"')}${xBtn('','Запчасть','part',true,'data-ins="part"')}${xBtn('','Поставщик','truck',true,'data-ins="sup"')}${xBtn('','Модель котла','boiler',true,'data-ins="prod"')}`)
 ;
-$('#xHelp').innerHTML=xGrp('Справка',`${xBtn('','Сочетания клавиш','key',true,'data-xr="keys"')}${xBtn('','Сведения','info',true,'data-xr="info"')}`);
+$('#xHelp').innerHTML=xGrp('Справка',`${xBtn('','Сочетания клавиш','key',true,'data-xr="keys"')}`);
 /* «Вставка»: kerakli varaqqa o'tib, pastdagi bo'sh qatorga turadi */
 $('#xIns').addEventListener('click',e=>{const b=e.target.closest('[data-ins]');if(!b)return;const k=b.dataset.ins;
   if(k==='part'){editPart(null);return}
@@ -3463,6 +3466,13 @@ Object.assign(XDLG,{
    {t:'Заказать',req:1,n:1,w:80,in:{k:'q',type:'num'}},{t:'Себест. $',n:1,w:90,in:{k:'c',type:'num'}},{t:'Сумма $',n:1,w:90,calc:d=>num(d.q)?usd(num(d.q)*num(d.c)):''}]}}});
 {const pm=new Map([['#newS','sales'],['#newO','orders']]);
   document.addEventListener('click',e=>{for(const[sel,k]of pm){const b=e.target.closest?.(sel);if(b){e.preventDefault();e.stopImmediatePropagation();xSheetDlg(k);return}}},true)}
+/* Ctrl + g'ildirak, Ctrl +/−/0 — butun oyna emas, faqat varaq kattalashadi (Excel'dagidek); pastdagi «100 %» shunga mos */
+document.addEventListener('wheel',e=>{if(!(e.ctrlKey||e.metaKey)||!S.me||document.querySelector('body>.ov'))return;e.preventDefault();xZoom(XL.zoom+(e.deltaY<0?10:-10))},{passive:false});
+document.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey||!S.me)return;const k=e.key;
+  if(k==='+'||k==='='||k==='Add'){e.preventDefault();xZoom(XL.zoom+10)}else if(k==='-'||k==='_'||k==='Subtract'){e.preventDefault();xZoom(XL.zoom-10)}else if(k==='0'){e.preventDefault();xZoom(100)}},true);
+/* «Главная» varag'ida lenta bo'sh qolmasin — «Вставка»dagi yozuv tugmalari */
+{const h0=xRibbonHome;xRibbonHome=function(cmd){h0(cmd);const home=$('#xHome');if(S.page==='dash'&&!home.querySelector('[data-ins]')){const g=$('#xIns .xgrp')?.cloneNode(true);if(g)home.prepend(g)}}}
+$('#xHome').addEventListener('click',e=>{const b=e.target.closest('[data-ins]');if(b){e.stopPropagation();$('#xIns').querySelector(`[data-ins="${b.dataset.ins}"]`)?.click()}});
 sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'&&S.me){S.me=null;if(!$('#shell').classList.contains('hidden'))sessionExpired()}});
 boot();
 }
