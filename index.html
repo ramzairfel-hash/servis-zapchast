@@ -810,6 +810,15 @@ table.grid{font:14px/1.2 var(--xfont);color:var(--xcelltx);width:auto;min-width:
 .xrib .xribc{display:none!important}
 #shell .suite #xTheme{padding:4px 8px!important;margin-right:4px}#shell .suite #xTheme .xi{width:17px;height:17px}
 #xFx .xfxsep,#xFx .xfxb{display:none!important}
+
+/* «Установить приложение» — ixcham tugma, varaqlar qatorining o'ng chetida doim ko'rinadi */
+#shell nav a.inst{position:sticky!important;right:0;margin-left:auto;z-index:2;gap:6px;padding:0 12px!important;background:var(--xtabbar)!important;color:var(--ink2)!important;font-size:12px;border-left:1px solid var(--xhdl)!important;box-shadow:none!important}
+#shell nav a.inst::before{display:none!important}
+#shell nav a.inst svg{display:block!important;width:14px;height:14px;flex:none}
+#shell nav a.inst:hover{color:var(--ink)!important;background:var(--xhov)!important}
+#shell nav a.inst .is{display:none}
+@media (max-width:1100px){#shell nav a.inst .il{display:none}#shell nav a.inst .is{display:inline}}
+@media (max-width:600px){#shell nav a.inst .is{display:none}#shell nav a.inst{padding:0 10px!important}}
 </style>
 <!-- Sentry: dasturdagi xatolarni avtomatik yozib boradi (zapchast.sentry.io, loyiha: airfel-sklad).
      Reklama bloklagich Sentry'ni to'xtatsa ham dastur odatdagidek ishlayveradi. -->
@@ -1000,7 +1009,7 @@ window.addEventListener('appinstalled',()=>{installEv=null;renderInstall();toast
 function renderInstall(){const n=$('#nav');if(!n||!n.children.length)return;let a=n.querySelector('.inst');
   const show=!standalone()&&(installEv||isIOS()||matchMedia('(pointer:coarse)').matches);
   if(!show){a?.remove();return}
-  if(!a){a=document.createElement('a');a.className='inst';a.innerHTML='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3a1 1 0 0 1 1 1v9.6l3.3-3.3 1.4 1.4L12 17.4l-5.7-5.7 1.4-1.4 3.3 3.3V4a1 1 0 0 1 1-1zM5 19h14v2H5z"/></svg>Установить приложение';n.append(a)}}
+  if(!a){a=document.createElement('a');a.className='inst';a.innerHTML='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3a1 1 0 0 1 1 1v9.6l3.3-3.3 1.4 1.4L12 17.4l-5.7-5.7 1.4-1.4 3.3 3.3V4a1 1 0 0 1 1-1zM5 19h14v2H5z"/></svg><span class="il">Установить приложение</span><span class="is">Установить</span>';a.title='Установить приложение';n.append(a)}}
 async function installApp(){
   if(installEv){installEv.prompt();const r=await installEv.userChoice.catch(()=>null);if(r?.outcome==='accepted')installEv=null;renderInstall();return}
   if(!isIOS())return dialog('Установить приложение',`<ol style="margin:0;padding-left:20px;line-height:1.9"><li>Откройте эту страницу в <b>Chrome</b>.</li><li>Нажмите меню <b>⋮</b> в правом верхнем углу.</li><li>Выберите <b>«Установить приложение»</b> или <b>«Добавить на главный экран»</b>.</li></ol><p class="mut">На главном экране появится значок «Запчасти» — программа будет открываться как приложение, без строки адреса.</p>`,{size:'sm'});
