@@ -3,7 +3,7 @@
 <head>
 <script>/* dastur Vercel'ga ko'chdi: eski manzil (github.io) yangisiga o'tkaziladi */if(/github\.io$/.test(location.hostname))location.replace('https://servis-zapchast.vercel.app/'+location.hash)</script>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Сервис Запчасти</title>
 <!-- ilova sifatida o'rnatish (telefon, planshet, kompyuter) -->
 <link rel="manifest" href="manifest.webmanifest">
@@ -824,6 +824,15 @@ table.grid{font:14px/1.2 var(--xfont);color:var(--xcelltx);width:auto;min-width:
 /* yozish paytida butun jadval qayta o'lchanmasin (tezlik) */
 .grid td.ed input,.grid td.ed select,.grid td.xing input{contain:strict}
 .grid td.ed input[type=date],.grid td.xing input[type=date]{min-width:118px}
+#main>p.mut,#main>.cmd+p.mut,#wb>p.mut{padding-left:10px;padding-right:10px}
+.xtouch .xkb{display:none!important}
+@media (max-width:700px){
+ .xstat>span,.xstat>#xDraft{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .xstat:has(#xDraft:not(:empty)) #rateBox,.xstat:has(#xDraft:not(:empty)) #xFind{display:none!important}
+ .xtouch .xstat #xDraft:not(:empty){background:var(--xg);color:#fff!important;border-radius:3px;padding:1px 10px;margin-left:4px;flex:none;overflow:visible}
+ .xtouch .xstat #xDraft b{color:#fff!important}
+ .xddi{font-size:15px}
+}
 </style>
 <!-- Sentry: dasturdagi xatolarni avtomatik yozib boradi (zapchast.sentry.io, loyiha: airfel-sklad).
      Reklama bloklagich Sentry'ni to'xtatsa ham dastur odatdagidek ishlayveradi. -->
@@ -2840,8 +2849,9 @@ const xdUser=()=>S.me?.id||'';
 function xdLoad(key){if(XD[key])return XD[key];let a=[];try{a=JSON.parse(localStorage.getItem('sz_xd_'+xdUser()+'_'+key)||'[]')}catch(e){}return XD[key]=Array.isArray(a)?a:[]}
 function xdStore(key){try{const a=(XD[key]||[]).filter(d=>!xdEmpty(d));if(a.length)localStorage.setItem('sz_xd_'+xdUser()+'_'+key,JSON.stringify(a));else localStorage.removeItem('sz_xd_'+xdUser()+'_'+key)}catch(e){}xDirty()}
 const xdEmpty=d=>!Object.entries(d).some(([k,v])=>!k.startsWith('_')&&k!=='d'&&k!=='t'&&k!=='pid'&&String(v??'').trim()!=='');
+const XTOUCH=matchMedia('(pointer:coarse)').matches||innerWidth<700;
 function xDirty(){const a=typeof xedCount==='function'?xedCount(S.page):0;let b=0;for(const k of Object.keys(XE))if(XE[k].page===S.page)b+=xdLoad(k).filter(d=>!xdEmpty(d)).length;const n=a+b;
-  $('#xSave').classList.toggle('dirty',n>0);const el=$('#xDraft');const v=n?`Не сохранено: ${[a?`ячеек <b>${a}</b>`:'',b?`новых строк <b>${b}</b>`:''].filter(Boolean).join(', ')} — Ctrl+S`:'';if(el.innerHTML!==v)el.innerHTML=v;
+  $('#xSave').classList.toggle('dirty',n>0);const el=$('#xDraft');const v=n?(XTOUCH?`<b>Сохранить (${n})</b>`:`Не сохранено: ${[a?`ячеек <b>${a}</b>`:'',b?`новых строк <b>${b}</b>`:''].filter(Boolean).join(', ')} — Ctrl+S`):'';if(el.innerHTML!==v)el.innerHTML=v;
   document.querySelectorAll('[data-xsave]').forEach(b=>{b.disabled=!n;const l=b.querySelector('.xl');if(l)l.textContent=n?`Сохранить (${n})`:'Сохранить'})}
 function xeMount(t,cfg){if(!t)return;XE[cfg.key]={...cfg,page:S.page};const D=xdLoad(cfg.key);
   /* bo'sh qatorlar faqat oxirida bitta */
@@ -3418,8 +3428,9 @@ function xddOpen(inp){xddClose();XDD.inp=inp;XDD.items=xddOpts(inp);XDD.typed=fa
   el.addEventListener('mousemove',e=>{const b=e.target.closest('[data-i]');if(b&&Number(b.dataset.i)!==XDD.hi){XDD.hi=Number(b.dataset.i);xddPaint(false)}});
   xddFilter('');xddPos()}
 function xddPos(){const{el,inp}=XDD;if(!el||!inp)return;const td=inp.closest('td')||inp;const r=td.getBoundingClientRect();
-  const w=r.width;el.style.width=w+'px';el.style.left=r.left+'px';el.style.fontSize=(15*(XL.zoom||100)/100)+'px';el.style.setProperty('--xddh',(r.height)+'px');
-  const below=innerHeight-r.bottom-30,h=Math.min(264,el.scrollHeight||264);if(below<Math.min(h,140)&&r.top>below){el.style.top='';el.style.bottom=(innerHeight-r.top+1)+'px'}else{el.style.bottom='';el.style.top=(r.bottom+1)+'px'}}
+  const vv=window.visualViewport,vh=vv?vv.height+vv.offsetTop:innerHeight,vw=vv?vv.width:innerWidth;
+  const tch=vw<700||document.documentElement.classList.contains('xtouch');const w=Math.min(vw-8,Math.max(r.width,tch?Math.min(260,vw-16):0));el.style.width=w+'px';el.style.left=Math.max(4,Math.min(r.left,vw-w-4))+'px';el.style.fontSize=(15*(XL.zoom||100)/100)+'px';el.style.setProperty('--xddh',Math.max(r.height,tch?32:0)+'px');
+  const below=vh-r.bottom-30,h=Math.min(264,el.scrollHeight||264);if(below<Math.min(h,140)&&r.top>below){el.style.top='';el.style.bottom=(innerHeight-r.top+1)+'px'}else{el.style.bottom='';el.style.top=(r.bottom+1)+'px'}}
 function xddFilter(q){q=String(q||'').trim().toLowerCase();const nq=normCode(q);
   XDD.shown=q?XDD.items.filter(o=>o.l.toLowerCase().includes(q)||(o.s||'').toLowerCase().includes(q)||(nq.length>=3&&normCode(o.k||'').includes(nq))):XDD.items;
   /* yozilgan matn bilan boshlanadiganlar — yuqorida */
@@ -3562,6 +3573,9 @@ $('#shell').classList.remove('xribmin');try{localStorage.setItem('sz_xrib','1')}
   b.onclick=()=>{$('#themeBtn').click();set()};new MutationObserver(set).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})})();
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-xmore]');if(!b)return;e.preventDefault();e.stopPropagation();XALL[b.dataset.xmore]=true;render(false)},true);
 {const fm=xFilterMenu;xFilterMenu=function(t,c,btn){const m=t.closest('.gridwrap')?.querySelector('[data-xmore]');if(m){XALL[m.dataset.xmore]=true;render(false).then(()=>toast('Показаны все строки — откройте фильтр ещё раз'));return}return fm(t,c,btn)}}
+/* telefon: klaviatura haqidagi izohlar yashiriladi; ochiladigan ro'yxat klaviatura ochilganda ham ko'rinadi */
+if(XTOUCH){document.documentElement.classList.add('xtouch');window.visualViewport?.addEventListener('resize',()=>xddPos());
+  new MutationObserver(()=>document.querySelectorAll('#main p.mut:not(.xk),.xdlgh:not(.xk)').forEach(p=>{p.classList.add('xk');if(/Ctrl|двойн|Enter|Tab/.test(p.textContent))p.classList.add('xkb')})).observe(document.body,{childList:true,subtree:true})}
 sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'||ev==='SIGNED_IN'){SWR.m.clear();SWR.gen++}if(ev==='SIGNED_OUT'&&S.me){S.me=null;if(!$('#shell').classList.contains('hidden'))sessionExpired()}});
 boot();
 }
