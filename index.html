@@ -99,6 +99,7 @@ label.f>input,label.f>select,label.f>textarea{color:var(--ink);font-size:14px}
 .kpi .l{font-size:13px;color:var(--ink2)}
 .kpi .v{font-size:24px;font-weight:600;margin-top:2px;white-space:nowrap}
 .kpi .s{font-size:12px;color:var(--ink2)}
+.kpi .vu{font-size:13px;color:var(--ink2);margin-top:1px;white-space:nowrap}
 /* ko'rsatkich raqamlari oddiy matn rangida — Microsoft 365 uslubi */
 .kpi .v{color:var(--ink)}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px;margin-bottom:12px}
@@ -1248,12 +1249,14 @@ R.dash=async m=>{
   const feed=[...sales.filter(s=>s.sale_date>=from30).map(s=>({t:s.created_at,txt:`Продажа${s.bu_disc?' Б/У':''} — ${clientById(s.client_id)?.name||''}`,v:som(s.total_uzs)})),
     ...pays.filter(p=>p.pay_date>=from30).map(p=>({t:p.created_at,txt:`Оплата — ${clientById(p.client_id)?.name||''}`,v:'+'+som(p.amount_uzs)}))].sort((a,b)=>b.t.localeCompare(a.t)).slice(0,8);
   const ST={zakaz:'Заказано',yolda:'В пути'};
+  /* so'mdagi summa dollarda — bugungi kurs bo'yicha */
+  const R1=Number(S.rate?.usd)||0,toUsd=n=>R1?usd(Number(n)/R1):'',vu=n=>R1?`<div class="vu">≈ ${toUsd(n)}</div>`:'';
   m.innerHTML=`<h1>Главная</h1>
   <div class="kpis">
-   <div class="card kpi"><div class="l">Продажи в этом месяце, сум</div><div class="v">${som(sM)}</div><div class="s">${cntM} ${plural(cntM,'продажа','продажи','продаж')}${cmp(sM,sPM)}</div></div>
-   <div class="card kpi"><div class="l">Получено оплат в этом месяце, сум</div><div class="v">${som(pM)}</div><div class="s">${cmp(pM,pPM).replace(/^ · /,'')||'&nbsp;'}</div></div>
-   <div class="card kpi"><div class="l">Долг клиентов, сум</div><div class="v">${som(debt)}</div><div class="s">${debtors.length} ${plural(debtors.length,'клиент','клиента','клиентов')}</div></div>
-   <div class="card kpi"><div class="l">Склад по цене продажи, сум</div><div class="v">${som(stockUzs)}</div><div class="s">${stockQty} шт.${neg.length?` · в минусе ${neg.length} поз. (${negQ} шт.)`:''} · по себестоимости ${usd(stockUsd)}${noCost?` <span title="У ${noCost} запчастей на складе нет цены EUR/USD — их себестоимость не посчитана">(без ${noCost} поз.)</span>`:''}</div></div>
+   <div class="card kpi"><div class="l">Продажи в этом месяце, сум</div><div class="v">${som(sM)}</div>${vu(sM)}<div class="s">${cntM} ${plural(cntM,'продажа','продажи','продаж')}${cmp(sM,sPM)}</div></div>
+   <div class="card kpi"><div class="l">Получено оплат в этом месяце, сум</div><div class="v">${som(pM)}</div>${vu(pM)}<div class="s">${cmp(pM,pPM).replace(/^ · /,'')||'&nbsp;'}</div></div>
+   <div class="card kpi"><div class="l">Долг клиентов, сум</div><div class="v">${som(debt)}</div>${vu(debt)}<div class="s">${debtors.length} ${plural(debtors.length,'клиент','клиента','клиентов')}</div></div>
+   <div class="card kpi"><div class="l">Склад по цене продажи, сум</div><div class="v">${som(stockUzs)}</div>${vu(stockUzs)}<div class="s">${stockQty} шт.${neg.length?` · в минусе ${neg.length} поз. (${negQ} шт.)`:''} · по себестоимости ${usd(stockUsd)}${noCost?` <span title="У ${noCost} запчастей на складе нет цены EUR/USD — их себестоимость не посчитана">(без ${noCost} поз.)</span>`:''}</div></div>
    <div class="card kpi"><div class="l">В пути (заказано и едет)</div><div class="v">${wQty} шт.</div><div class="s">${ways.length} ${plural(ways.length,'заказ','заказа','заказов')}${wUsd?` · ${usd(wUsd)}`:''}</div></div>
    <div class="card kpi"><div class="l">Гарантия: ждём б/у от мастеров</div><div class="v">${g1} шт.</div><div class="s">нам выдать новых: ${wNew} шт. · ${g1c.length} ${plural(g1c.length,'мастер','мастера','мастеров')}</div></div>
   </div>
@@ -1269,7 +1272,7 @@ R.dash=async m=>{
        :'<p class="mut">Заказов в пути нет.</p>'}</div>
   </div>
   <div class="cols">
-   <div class="card"><h2>Должники</h2><div class="lst">${top.length?top.map(c=>`<div><a href="#clients" data-c="${c.id}">${esc(c.name)}</a><b>${som(c.debt_uzs)}</b></div>`).join(''):'<div class="mut">Должников нет</div>'}</div></div>
+   <div class="card"><h2>Должники</h2><div class="lst">${top.length?top.map(c=>`<div><a href="#clients" data-c="${c.id}">${esc(c.name)}</a><b>${som(c.debt_uzs)}${R1?` <span class="mut" style="font-weight:400">· ${toUsd(c.debt_uzs)}</span>`:''}</b></div>`).join(''):'<div class="mut">Должников нет</div>'}</div></div>
    <div class="card"><h2>Гарантия по мастерам</h2><div class="lst">${g1c.length?g1c.slice(0,8).map(c=>`<div><a href="#warr" data-w="${c.id}">${esc(c.name)}</a><span>${c.w_new?`выдать новых <b>${c.w_new}</b>`:''}${c.w_new&&c.g1_qty?' · ':''}${c.g1_qty?`ждём б/у <b>${c.g1_qty}</b>`:''}</span></div>`).join('')+(g1c.length>8?`<div class="mut">и ещё ${g1c.length-8}</div>`:''):'<div class="mut">По гарантии всё закрыто</div>'}</div></div>
    <div class="card"><h2>Последние операции</h2><div class="lst">${feed.length?feed.map(f=>`<div><span>${esc(f.txt)}</span><span>${f.v}</span></div>`).join(''):'<div class="mut">Операций пока нет</div>'}</div></div>
   </div>`;
