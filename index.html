@@ -281,7 +281,8 @@ table.xs{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
 /* ===== telefon (≤600px): katta bosiladigan tugmalar, 16px maydonlar (iPhone kattalashtirmasin), pastdan chiqadigan oynalar ===== */
 /* ===== Telegram'dagidek ingichka aylantirish chizig'i: yo'lak ko'rinmaydi, sichqoncha ustiga kelganda yoki aylantirganda yumaloq ingichka chiziq chiqadi ===== */
 :root{--sbt:color-mix(in srgb,var(--ink) 28%,transparent);--sbh:color-mix(in srgb,var(--ink) 45%,transparent)}
-@supports (scrollbar-color:auto){
+/* Firefox — standart xossalar; Chrome/Edge/Safari — quyidagi ::-webkit-scrollbar (strelkalarsiz, yumaloq) */
+@supports (-moz-appearance:none){
   *{scrollbar-width:thin;scrollbar-color:transparent transparent}
   *:hover,*:focus-within,.sbon{scrollbar-color:var(--sbt) transparent}
 }
@@ -290,6 +291,7 @@ table.xs{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
 ::-webkit-scrollbar-thumb{background:transparent;border-radius:6px}
 *:hover::-webkit-scrollbar-thumb,.sbon::-webkit-scrollbar-thumb{background:var(--sbt)}
 ::-webkit-scrollbar-thumb:hover{background:var(--sbh)}
+::-webkit-scrollbar-button{display:none;width:0;height:0}
 /* yonga surish brauzerni «orqaga» o'tkazib yubormasin — u menyuni ochadi */
 html,body{overscroll-behavior-x:none}
 .more{display:none}.mo{display:none}
