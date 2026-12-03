@@ -794,6 +794,12 @@ table.grid{font:14px/1.2 var(--xfont);color:var(--xcelltx);width:auto;min-width:
 .xnohdr .grid tr.xcols,.xnohdr .grid th.rn,.xnohdr .grid td.rn{display:none}
 .xnofx .xfx{display:none}
 .xrb:disabled,.xpanel .btn:disabled{opacity:.4;cursor:default;background:transparent!important}
+.dlg.xsheetdlg{width:calc(100vw - 32px);max-width:1700px}
+.xdlgw{max-height:min(60vh,520px);overflow:auto;border:1px solid var(--xhdl);border-radius:0}
+.xdlg{min-width:100%}
+.xdlg thead th{position:sticky;top:0;z-index:2}
+.xdlg .xreq{color:#c42b1c;margin-left:2px}
+.xdlgh{font-size:12px;margin:8px 0 0}
 </style>
 <!-- Sentry: dasturdagi xatolarni avtomatik yozib boradi (zapchast.sentry.io, loyiha: airfel-sklad).
      Reklama bloklagich Sentry'ni to'xtatsa ham dastur odatdagidek ishlayveradi. -->
@@ -1880,7 +1886,7 @@ R.sales=async m=>{
    {t:'Примечание',f:r=>esc([r.s.kotyol,r.s.note].filter(Boolean).join(' · ')),v:r=>[r.s.kotyol,r.s.note].filter(Boolean).join(' · ')},
    {t:'Курс',h:1,n:1,v:r=>Number(r.s.usd_rate)},{t:'Себест. $',h:1,n:1,v:r=>Number(r.i.cost_usd)||''},{t:'Кто',h:1,v:r=>who(r.s.created_by)}];
   const cols=all.filter(c=>!c.h);
-  m.innerHTML=`<h1>Продажи</h1><div class="cmd"><button class="btn pri" id="newS">+ Продажа (окно)</button><button class="btn" id="expS">Выгрузить в Excel</button><span class="sp"></span>
+  m.innerHTML=`<h1>Продажи</h1><div class="cmd"><button class="btn pri" id="newS">+ Продажа</button><button class="btn" id="expS">Выгрузить в Excel</button><span class="sp"></span>
    <input type="search" id="fs" placeholder="Поиск"><select id="fk"><option value="">Все</option><option value="new">Новые</option><option value="bu">Б/У со скидкой</option></select><select id="fc"><option value="">Все клиенты</option>${clientOptions()}</select></div><div id="sg"></div>`;
   let rows=[];const st={i:null,d:1};
   const draw=()=>{const s=f.s.toLowerCase();rows=applySort(lines.filter(r=>(!f.k||(f.k==='bu')===!!r.s.bu_disc)&&(!f.c||r.s.client_id==f.c)&&(!s||all.map(c=>c.v?String(c.v(r)):'').join(' ').toLowerCase().includes(s))),cols,st);
@@ -3377,6 +3383,86 @@ addEventListener('resize',()=>xddPos());document.addEventListener('scroll',e=>{i
 
 /* sahifa qayta chizilishidan oldin: lentadagi eski bo'lim tugmalari olib tashlanadi (bir xil id'li ikki tugma bo'lib qolmasin) */
 {const r0=render;render=function(f){const h=$('#xHome');if(h){h.querySelectorAll('[data-g=page] .xgb,[data-g=find] .xgb').forEach(g=>g.replaceChildren());h._cmd=null}return r0(f)}}
+/* ===== «Новая …» — uzun ikki qatorli oyna (Excel varag'i kabi) =====
+   Tepada ustun nomlari, pastida kiritish qatori. Qator to'ldirilishi bilan ostida yangi bo'sh qator paydo bo'ladi.
+   Enter / Tab — keyingi katak, ↑ ↓ — qo'shni qator. «Сохранить» (Ctrl+S) — hamma qatorlar bir yo'la saqlanadi.
+   Oyna yopilsa ham yozilganlar yo'qolmaydi — keyingi ochilganda shu yerda turadi. */
+xddSrc.G=()=>[...new Set(S.parts.map(p=>p.grp).filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),'ru',{numeric:true})).map(g=>({v:g,l:grpName(g)||g}));
+XDD_LIST.xdlG='G';
+const xdNum=(d,k,lab)=>d[k]&&!xNumOk(d[k])?{k,msg:`«${lab}» — число не меньше 0`}:null;
+const xdN=v=>v===''||v==null?null:num(v);
+const XDLG={
+ parts:()=>{const PR=['—',...S.products.map(p=>p.name)];return{key:'parts',title:'Новые запчасти',blank:()=>({}),
+  cols:[{t:'Наименование',req:1,w:220,in:{k:'name',ph:'Название запчасти…'}},{t:'Модель',w:170,in:{k:'t',type:'select',opts:PR}},{t:'Группа',w:170,in:{k:'grp',list:'xdlG'}},
+   {t:'Part Code',w:130,in:{k:'code'}},{t:'Manufacturing Code',w:140,in:{k:'mfg'}},{t:'Tanımlama',w:150,in:{k:'tr'}},{t:'Description',w:150,in:{k:'en'}},
+   {t:'Цена, сум',n:1,w:100,in:{k:'price',type:'num'}},{t:'Цена EUR (Текущ)',n:1,w:90,in:{k:'eurc',type:'num'}},{t:'Цена EUR (Новая)',n:1,w:90,in:{k:'eurn',type:'num'}},
+   {t:'Цена USD',n:1,w:80,in:{k:'usd',type:'num'}},{t:'Вес, г',n:1,w:70,in:{k:'w',type:'num'}},{t:'Мин. запас',n:1,w:70,in:{k:'min',type:'num',ph:'1'}}],
+  fix:(d,k)=>{if(k==='grp'){const g=xddSrc.G().find(x=>x.v.toLowerCase()===String(d.grp||'').trim().toLowerCase()||x.l.toLowerCase()===String(d.grp||'').trim().toLowerCase());if(g)d.grp=g.v}},
+  check:d=>!String(d.name||'').trim()?{k:'name',msg:'Введите наименование'}:xdNum(d,'price','Цена, сум')||xdNum(d,'eurc','Цена EUR (Текущ)')||xdNum(d,'eurn','Цена EUR (Новая)')||xdNum(d,'usd','Цена USD')||xdNum(d,'w','Вес, г')||(d.min&&!xIntOk(d.min)?{k:'min',msg:'«Мин. запас» — целое число'}:null),
+  save:async L=>{await q(sb.from('parts').insert(L.map(d=>({name:d.name.trim(),product_id:S.products.find(p=>p.name===d.t)?.id||null,grp:(d.grp||'').trim()||null,code:(d.code||'').trim()||null,mfg_code:(d.mfg||'').trim()||null,
+     name_tr:(d.tr||'').trim()||null,name_en:(d.en||'').trim()||null,price_uzs:Math.round(num(d.price)),price_eur_cur:xdN(d.eurc),price_eur_new:xdN(d.eurn),price_usd:xdN(d.usd),weight_g:xdN(d.w),min_qty:d.min?Math.round(num(d.min)):1,active:true}))));return L.length}}},
+ clients:()=>({key:'clients',title:'Новые клиенты',blank:()=>({}),
+  cols:[{t:'Название',req:1,w:220,in:{k:'name',ph:'Клиент / мастер…'}},{t:'Тип',w:150,in:{k:'t',type:'select',opts:['Мастер / сервис','Корпорация']}},{t:'Город',w:130,in:{k:'city'}},
+   {t:'Ответственный',w:170,in:{k:'contact'}},{t:'Телефон',w:140,in:{k:'phone'}},{t:'Примечание',w:200,in:{k:'note'}}],
+  check:(d,L)=>{const n=String(d.name||'').trim();if(!n)return{k:'name',msg:'Введите название клиента'};if(S.clients.some(c=>c.name.trim().toLowerCase()===n.toLowerCase()))return{k:'name',msg:`Клиент «${n}» уже есть`};
+    if(L&&L.filter(x=>String(x.name||'').trim().toLowerCase()===n.toLowerCase()).length>1)return{k:'name',msg:`«${n}» вписан дважды`};return null},
+  save:async L=>{await q(sb.from('clients').insert(L.map(d=>({name:d.name.trim(),type:d.t==='Корпорация'?'korporatsiya':'master',city:(d.city||'').trim()||null,contact:(d.contact||'').trim()||null,phone:(d.phone||'').trim()||null,note:(d.note||'').trim()||null,active:true}))));return L.length}}),
+ pays:()=>{const P=XCFG.pays();return{...P,key:'pays',title:'Приём оплаты',blank:()=>({d:today()}),
+  cols:[{t:'Дата',w:130,in:{k:'d',type:'date'}},{t:'Клиент',req:1,w:230,in:{k:'c',list:'xdlC',ph:'Клиент…'}},{t:'Сумма, сум',req:1,n:1,w:130,in:{k:'a',type:'num'}},
+   {t:'Способ',w:140,in:{k:'t',type:'select',opts:['наличные','карта','перечисление','доллары']}},{t:'Примечание',w:200,in:{k:'n'}},{...P.cols[5],t:'Долг после оплаты',w:150}]}},
+ acts:()=>{const A=XCFG.acts(false);return{...A,key:'acts',title:'Новые акты гарантии',blank:()=>({d:today()}),
+  cols:[{t:'Дата',w:130,in:{k:'d',type:'date'}},{t:'Мастер',req:1,w:200,in:{k:'c',list:'xdlC',ph:'Мастер…'}},{t:'Запчасть',req:1,w:230,in:{k:'p',list:'xdlP',ph:'Название или код…'}},
+   {t:'По акту',req:1,n:1,w:70,in:{k:'a',type:'num'}},{t:'Выдано новых',n:1,w:90,in:{k:'nw',type:'num'}},{t:'Возвращено б/у',n:1,w:100,in:{k:'u',type:'num'}},
+   {t:'Статус',w:120,calc:A.cols[6].calc},{t:'Котёл',w:130,in:{k:'kt'}},{t:'Примечание',w:160,in:{k:'n'}}],
+  save:async L=>q(sb.rpc('warranty_save',{p_rows:L.map(d=>({client_id:xClient(d.c).id,part_id:xPD(d).id,act_date:d.d,qty_act:num(d.a),qty_new:d.nw?num(d.nw):null,qty_used:d.u?num(d.u):null,kotyol:(d.kt||'').trim()||null,note:(d.n||'').trim()||null})),p_mode:'add'}))}},
+ sup:()=>{const C=XCFG.sup();return{...C,key:'sup',title:'Новые поставщики',
+  cols:[{t:'Поставщик',req:1,w:200,in:{k:'name',ph:'Название…'}},{t:'Страна',w:120,in:{k:'country'}},{t:'Контакт',w:160,in:{k:'contact'}},{t:'Телефон',w:140,in:{k:'phone'}},{t:'Доставка, дн.',n:1,w:90,in:{k:'lead',type:'num',ph:'30'}},{t:'Примечание',w:200,in:{k:'note'}}]}},
+ prod:()=>{const C=XCFG.prod();return{...C,key:'prod',title:'Новые модели котлов',
+  cols:[{t:'Модель (котёл)',req:1,w:240,in:{k:'name',ph:'Название модели…'}},{t:'Поставщик',req:1,w:200,in:{k:'s',list:'xdlS',ph:'Поставщик…'}},{t:'Запчастей по плану',n:1,w:130,in:{k:'plan',type:'num'}}]}}};
+function xSheetDlg(kind,pre){const C0=XDLG[kind]();const key='dlg_'+C0.key;const C={...C0,key};
+  const ov=dialog(C.title,`<div class="gridwrap xdlgw"><table class="grid xdlg"><thead><tr><th class="rn"></th>${C.cols.map(c=>`<th class="${c.n?'n':''}" style="min-width:${c.w||100}px">${esc(c.t)}${c.req?'<b class="xreq">*</b>':''}</th>`).join('')}</tr></thead><tbody></tbody></table></div>
+    <p class="mut xdlgh">Заполните строку — ниже сразу появится новая. Enter или Tab — следующая ячейка, ↑ ↓ — соседняя строка. Все строки сохраняются одной кнопкой «Сохранить» (Ctrl+S). Если закрыть окно, вписанное не пропадёт.</p>`,
+    {size:'xl',ok:'Сохранить',onOk:async ov=>{const ae=document.activeElement;if(ae?.closest?.('.xdlg'))ae.blur();
+      const D=xdLoad(key),L=D.filter(d=>!xdEmpty(d));if(!L.length)throw new Error('Заполните хотя бы одну строку');
+      t.querySelectorAll('.xbad').forEach(x=>x.classList.remove('xbad'));
+      for(const d of L){const er=C.check(d,L);if(er){const tr=t.querySelector(`tr.xn[data-xn="${D.indexOf(d)}"]`);const td=tr?.querySelector(`td[data-xk="${er.k}"]`);td?.classList.add('xbad');td?.querySelector('input')?.focus();
+        throw new Error(`Строка ${L.indexOf(d)+1}: ${er.msg}`)}}
+      busy(1);try{const n=await C.save(L);XD[key]=[];xdStore(key);toast(`Сохранено строк: ${n??L.length}`)}finally{busy(-1)}
+      await loadAll(true);render()}});
+  ov.querySelector('.dlg').classList.add('xsheetdlg');
+  const t=ov.querySelector('table.xdlg');xLists();
+  if(pre){const D=xdLoad(key);if(!D.some(d=>!xdEmpty(d))){XD[key]=[{...C.blank(),...pre}];xdStore(key)}}
+  xeMount(t,C);XE[key].page='dlg';xDirty();
+  const ins=()=>[...t.querySelectorAll('tr.xn td.ed input')];
+  const focus=i=>{if(!i)return;i.focus();try{i.select()}catch(_){}i.closest('td')?.scrollIntoView({block:'nearest',inline:'nearest'})};
+  ov.addEventListener('keydown',e=>{const i=e.target.closest?.('.xdlg tr.xn td.ed input');
+    if(e.key==='Escape'&&XDD.inp){e.preventDefault();e.stopPropagation();xddClose();return}
+    if((e.ctrlKey||e.metaKey)&&(e.key==='s'||e.key==='S'||e.key==='ы'||e.key==='Ы')){e.preventDefault();e.stopPropagation();ov.querySelector('[data-ok]').click();return}
+    if(!i)return;
+    if(e.key==='Tab'||(e.key==='Enter'&&!e.shiftKey)){e.preventDefault();e.stopPropagation();const back=e.shiftKey;const rx=i.closest('tr').dataset.xn,kx=i.dataset.xk;i.blur();
+      {const L=ins();const cur=L.findIndex(x=>x.closest('tr').dataset.xn===rx&&x.dataset.xk===kx);focus(L[cur+(back?-1:1)])}return}
+    if((e.key==='ArrowDown'||e.key==='ArrowUp')&&i.type!=='date'){e.preventDefault();const tr=i.closest('tr');const nx=e.key==='ArrowDown'?tr.nextElementSibling:tr.previousElementSibling;
+      const j=nx?.querySelector(`td[data-xk="${i.dataset.xk}"] input`);if(j){i.blur();focus(j)}}},true);
+  setTimeout(()=>focus(t.querySelector('tr.xn:not(.xdr) td.ed input')||ins()[0]),50);return ov}
+/* «Новая …» tugmalari — shu oyna bilan */
+{const pm=new Map([['#addP','parts'],['#addC','clients'],['#newP','pays'],['#wAdd','acts'],['#addS','sup'],['#addPr','prod']]);
+  document.addEventListener('click',e=>{for(const[sel,k]of pm){const b=e.target.closest?.(sel);if(b){e.preventDefault();e.stopImmediatePropagation();xSheetDlg(k,k==='acts'&&W.c?{c:clientById(W.c)?.name||''}:null);return}}},true)}
+/* «Вставка»: справочники va to'lov/akt — shu oyna bilan */
+$('#xIns').addEventListener('click',e=>{const b=e.target.closest('[data-ins]');if(!b)return;const m={part:'parts',clients:'clients',pays:'pays',warr:'acts',sup:'sup',prod:'prod',sales:'sales',orders:'orders'}[b.dataset.ins];
+  if(m){e.stopImmediatePropagation();xSheetDlg(m)}},true);
+
+
+Object.assign(XDLG,{
+ sales:()=>{const C=XCFG.sales();return{...C,key:'sales',title:'Новая продажа',blank:()=>({d:today(),t:'Новые'}),
+  cols:[{t:'Дата',w:130,in:{k:'d',type:'date'}},{t:'Клиент',req:1,w:210,in:{k:'c',list:'xdlC',ph:'Клиент…'}},{t:'Тип',w:120,in:{k:'t',type:'select',opts:XT_SALE}},
+   {t:'Запчасть',req:1,w:240,in:{k:'p',list:'xdlP',ph:'Название или код…'}},{t:'Кол-во',req:1,n:1,w:70,in:{k:'q',type:'num'}},{t:'Цена, сум',n:1,w:110,in:{k:'pr',type:'num'}},
+   {t:'Сумма, сум',n:1,w:120,calc:C.cols[7].calc},{t:'Примечание',w:180,in:{k:'n'}}]}},
+ orders:()=>{const P=d=>xPD(d);const C=XCFG.orders([{t:'Наименование'},{t:'Заказано'},{t:'Себест. $'}]);return{...C,key:'orders',title:'Новый заказ',blank:()=>({}),
+  cols:[{t:'Запчасть',req:1,w:240,in:{k:'p',list:'xdlP',ph:'Название или код…'}},{t:'Part Code',w:130,calc:d=>esc(codeList(P(d)?.code)[0]||'')},{t:'Модель',w:150,calc:d=>esc(P(d)?.product||'')},
+   {t:'Поставщик',w:120,calc:d=>esc(S.suppliers.find(s=>s.id==supOfPart(P(d)))?.name||'')},{t:'Остаток',n:1,w:70,calc:d=>P(d)?.qty??''},{t:'В пути',n:1,w:70,calc:d=>P(d)?.on_way||''},
+   {t:'Заказать',req:1,n:1,w:80,in:{k:'q',type:'num'}},{t:'Себест. $',n:1,w:90,in:{k:'c',type:'num'}},{t:'Сумма $',n:1,w:90,calc:d=>num(d.q)?usd(num(d.q)*num(d.c)):''}]}}});
+{const pm=new Map([['#newS','sales'],['#newO','orders']]);
+  document.addEventListener('click',e=>{for(const[sel,k]of pm){const b=e.target.closest?.(sel);if(b){e.preventDefault();e.stopImmediatePropagation();xSheetDlg(k);return}}},true)}
 sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'&&S.me){S.me=null;if(!$('#shell').classList.contains('hidden'))sessionExpired()}});
 boot();
 }
