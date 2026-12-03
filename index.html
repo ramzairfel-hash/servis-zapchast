@@ -2252,7 +2252,7 @@ R.sup=async m=>{
 
 /* ===== «История»: kim, qachon, nima qildi. Ma'lumot audit_log jadvalidan (bazadagi trigger yozadi).
    Bitta amalda o'zgargan yozuvlar (masalan, sotuv + uning qatorlari) bitta qatorga birlashtiriladi. */
-const H_SEC={sales:'Продажи',sale_items:'Продажи',warranty_returns:'Гарантия',warranty_acts:'Гарантия',bu_ops:'Склад Б/У',payments:'Оплаты',orders:'Заказы',order_items:'Заказы',adjustments:'Склад',parts:'Запчасти',clients:'Клиенты',suppliers:'Поставщики',products:'Поставщики',rates:'Курсы',settings:'Настройки',profiles:'Сотрудники'};
+const H_SEC={sales:'Продажи',sale_items:'Продажи',warranty_returns:'Гарантия',warranty_acts:'Гарантия',bu_ops:'Склад Б/У',payments:'Оплаты',orders:'Заказы',order_items:'Заказы',adjustments:'Склад',parts:'Запчасти',clients:'Клиенты',suppliers:'Поставщики',products:'Поставщики',rates:'Курсы',settings:'Настройки',profiles:'Аккаунты'};
 const H_OP={INSERT:'Создание',UPDATE:'Изменение',DELETE:'Удаление'};
 const H_ORD={zakaz:'Заказано',yolda:'В пути',keldi:'Получено',bekor:'Отменён'};
 const H_SET={stock_months:'Запас, месяцев',cargo_tr:'Карго Турция, $/кг',cargo_cn:'Карго Китай, $/кг',tg_enabled:'Telegram-бот включён',bot_token:'Токен бота',bot_username:'Имя бота',webhook_secret:'Ключ бота'};
@@ -2304,7 +2304,7 @@ function hDescribe(G){const by=t=>G.filter(e=>e.tbl===t),first=t=>by(t)[0],R=e=>
   if((e=first('adjustments'))){const a=by('adjustments');const f=x=>`${partById(R(x).part_id)?.name||'запчасть'} ${R(x).qty_delta>0?'+':''}${R(x).qty_delta} шт.`;
     return{sec:'Склад',op:e.op,text:`Инвентаризация · ${a.slice(0,4).map(f).join(', ')}${a.length>4?` и ещё ${a.length-4}`:''}${R(e).reason?' · '+R(e).reason:''}`}}
   if((e=first('sale_items'))){const it=R(e);return{sec:'Продажи',op:e.op,text:`Продажа №${it.sale_id}: ${partById(it.part_id)?.name||''} — ${diffTxt(e)||H_OP[e.op].toLowerCase()}`}}
-  for(const[t,one,many]of[['parts','Запчасть','Запчасти'],['clients','Клиент','Клиенты'],['suppliers','Поставщик','Поставщики'],['products','Модель','Модели'],['profiles','Сотрудник','Сотрудники']]){
+  for(const[t,one,many]of[['parts','Запчасть','Запчасти'],['clients','Клиент','Клиенты'],['suppliers','Поставщик','Поставщики'],['products','Модель','Модели'],['profiles','Аккаунт','Аккаунты']]){
     const arr=by(t);if(!arr.length)continue;e=arr[0];
     if(arr.length>1)return{sec:H_SEC[t],op:e.op,text:`${many}: ${arr.length} шт. ${e.op==='INSERT'?'добавлено':e.op==='DELETE'?'удалено':'изменено'} (${arr.slice(0,3).map(hName).join(', ')}${arr.length>3?'…':''})`};
     if(t==='clients'&&e.op==='UPDATE'&&hDiff(e).every(k=>k==='tg_chat_id'))return{sec:'Клиенты',op:e.op,text:`Клиент «${hName(e)}» ${e.new_row?.tg_chat_id?'подключил':'отключил'} Telegram`};
@@ -2333,7 +2333,7 @@ async function historyCard(box){
    <div id="hBody" hidden>
    <div class="row hfl"><select id="hPer" aria-label="Период"><option value="today">Сегодня</option><option value="yday">Вчера</option><option value="7">7 дней</option><option value="30">30 дней</option><option value="0">Всё время</option><option value="pick" hidden>Свои даты</option></select>
     <span id="hDates" class="hdates"><label>с <input type="date" id="hFrom"></label><label>по <input type="date" id="hTo"></label></span>
-    <select id="hUser" aria-label="Сотрудник"><option value="">Все сотрудники</option>${users.map(u=>`<option value="${u.id}">${esc(u.full_name)}</option>`).join('')}<option value="sys">Система (бот, авто-курс)</option></select>
+    <select id="hUser" aria-label="Аккаунт"><option value="">Все аккаунты</option>${users.map(u=>`<option value="${u.id}">${esc(u.full_name)}</option>`).join('')}<option value="sys">Система (бот, авто-курс)</option></select>
     <select id="hSec" aria-label="Раздел"><option value="">Все разделы</option>${[...new Set(Object.values(H_SEC))].map(x=>`<option>${x}</option>`).join('')}</select>
     <input type="search" id="hS" placeholder="Поиск: клиент, запчасть, сумма…" style="flex:1;min-width:180px"><button class="btn" id="hExp">Выгрузить в Excel</button></div>
    <div id="hList" style="margin-top:10px"></div></div></div>`;
@@ -2351,10 +2351,10 @@ async function historyCard(box){
     const rows=await q(qy);more=rows.length>=f.lim;loaded=true;
     const m=new Map();for(const e of rows){if(!m.has(e.tx))m.set(e.tx,[]);m.get(e.tx).push(e)}
     groups=[...m.values()].map(items=>{const d=hDescribe(items);const uid=items.find(x=>x.user_id)?.user_id;
-      return{...d,items,at:items[0].at,user:uid?(users.find(u=>u.id===uid)?.full_name||'Сотрудник'):'Система'}});draw()};
+      return{...d,items,at:items[0].at,user:uid?(users.find(u=>u.id===uid)?.full_name||'Аккаунт'):'Система'}});draw()};
   const draw=()=>{const s=f.s.toLowerCase().trim();shown=groups.filter(g=>(!f.sec||g.sec===f.sec)&&(!s||(g.text+' '+g.user+' '+g.sec).toLowerCase().includes(s)));
     const tm=a=>new Date(a).toLocaleString('ru-RU',{timeZone:'Asia/Tashkent',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
-    $('#hList').innerHTML=grid([{t:'Время',f:g=>tm(g.at)+`<small class="mo tx">${esc(g.user)}</small>`},{t:'Сотрудник',hm:1,f:g=>esc(g.user)},{t:'Раздел',hm:1,f:g=>esc(g.sec)},{t:'Действие',hm:1,f:g=>H_OP[g.op]||''},{t:'Что сделано',f:g=>`<span class="hcar">▸</span> ${esc(g.text)}`}],shown,
+    $('#hList').innerHTML=grid([{t:'Время',f:g=>tm(g.at)+`<small class="mo tx">${esc(g.user)}</small>`},{t:'Аккаунт',hm:1,f:g=>esc(g.user)},{t:'Раздел',hm:1,f:g=>esc(g.sec)},{t:'Действие',hm:1,f:g=>H_OP[g.op]||''},{t:'Что сделано',f:g=>`<span class="hcar">▸</span> ${esc(g.text)}`}],shown,
       {rowAttr:g=>`class="click" data-h="${shown.indexOf(g)}" aria-expanded="false"`,empty:'За этот период действий нет',id:'hg'})
       +(more?`<div style="margin-top:8px"><button class="btn" id="hMore">Показать ещё</button> <span class="mut" style="font-size:12px">показаны последние ${f.lim} записей</span></div>`:'');
     $('#hMore')?.addEventListener('click',()=>{f.lim+=500;load()})};
@@ -2373,7 +2373,7 @@ async function historyCard(box){
   $('#hFrom').onchange=$('#hTo').onchange=()=>{f.from=$('#hFrom').value||today();f.to=$('#hTo').value||f.from;f.per='pick';$('#hPer').value='pick';fillDates();f.lim=500;load()};
   $('#hUser').onchange=e=>{f.user=e.target.value;f.lim=500;load()};
   $('#hSec').onchange=e=>{f.sec=e.target.value;draw()};$('#hS').oninput=e=>{f.s=e.target.value;draw()};
-  $('#hExp').onclick=()=>exportXlsx('История',[{t:'Время',v:g=>new Date(g.at).toLocaleString('ru-RU',{timeZone:'Asia/Tashkent'})},{t:'Сотрудник',v:g=>g.user},{t:'Раздел',v:g=>g.sec},{t:'Действие',v:g=>H_OP[g.op]||''},{t:'Что сделано',v:g=>g.text}],shown);
+  $('#hExp').onclick=()=>exportXlsx('История',[{t:'Время',v:g=>new Date(g.at).toLocaleString('ru-RU',{timeZone:'Asia/Tashkent'})},{t:'Аккаунт',v:g=>g.user},{t:'Раздел',v:g=>g.sec},{t:'Действие',v:g=>H_OP[g.op]||''},{t:'Что сделано',v:g=>g.text}],shown);
 }
 R.set=async m=>{
   const [,rates,users,cfg]=await Promise.all([loadAll(),q(sb.from('rates').select('*').order('day',{ascending:false}).limit(10)),
@@ -2407,7 +2407,7 @@ R.set=async m=>{
      <label><input type="radio" name="navpos" value="bottom" ${navPref().pos==='bottom'?'checked':''}><span><b>Внизу</b><br><span class="mut" style="font-size:12px"><span class="dsk">Разделы — вкладками внизу экрана</span><span class="onmob">Разделы — вкладками внизу</span></span><span class="pv b"><i></i></span></span></label></div>
     <p class="mut nomob" style="font-size:12px;margin:8px 0 0">Нажмите на «З» в левом верхнем углу — меню скроется или появится. Выбор запоминается на этом компьютере.</p></div>
   </div>
-  ${admin()?`<div class="card" style="margin-bottom:12px"><div class="row"><h2 style="flex:1;margin:0">Сотрудники</h2><button class="btn pri" id="uAdd">+ Добавить сотрудника</button></div><br>
+  ${admin()?`<div class="card" style="margin-bottom:12px"><div class="row"><h2 style="flex:1;margin:0">Аккаунты</h2><button class="btn pri" id="uAdd">+ Добавить аккаунт</button></div><br>
    ${grid([{t:'Имя',f:u=>esc(u.full_name)+`<small class="mo">${roleName(u.role)}${u.active?'':' · заблокирован'}</small>`},{t:'Логин',hm:1,f:u=>esc(u.login)},{t:'Роль',hm:1,f:u=>`<span class="tag ${u.role==='admin'?'t-g':u.role==='rukovoditel'?'t-b':'t-n'}">${roleName(u.role)}</span>`},{t:'Статус',hm:1,f:u=>u.active?'Активен':'<span class="red">Заблокирован</span>'},
      {t:'',f:u=>`<button class="btn sm" data-ed="${u.id}">Изменить</button> `+(u.id===S.me.id?'<span class="mut">вы</span>':`<button class="btn sm" data-ac="${u.id}">${u.active?'Заблокировать':'Разблокировать'}</button> <button class="btn sm dan" data-du="${u.id}" aria-label="Удалить" title="Удалить">×</button>`)}],users)}</div>`:''}
 
@@ -2416,10 +2416,10 @@ R.set=async m=>{
   m.querySelectorAll('input[name=navpos]').forEach(r=>r.onchange=()=>{try{localStorage.setItem('sz_navpos',r.value);localStorage.setItem('sz_navc','0')}catch(_){}applyNav();toast(r.value==='bottom'?'Меню теперь внизу':'Меню теперь слева')});
   /* akkauntni tahrirlash: admin — istalgan xodimni (ism, login, rol, parol); boshqalar — o'zini (ism, login, parol) */
   const editAcc=u=>{const self=u.id===S.me.id,canRole=admin()&&!self;
-    dialog(self?'Мой аккаунт':'Аккаунт сотрудника',`<div class="fg"><label class="f">Имя*<input id="a_n" value="${esc(u.full_name)}"></label><label class="f">Логин* (латиница)<input id="a_l" value="${esc(u.login||'')}" autocomplete="off"></label>
+    dialog(self?'Мой аккаунт':'Аккаунт',`<div class="fg"><label class="f">Имя*<input id="a_n" value="${esc(u.full_name)}"></label><label class="f">Логин* (латиница)<input id="a_l" value="${esc(u.login||'')}" autocomplete="off"></label>
      <label class="f">Роль${canRole?`<select id="a_r">${Object.entries(ROLES).map(([k,v])=>`<option value="${k}" ${(u.role||'xodim')===k?'selected':''}>${v}</option>`).join('')}</select>`:`<input value="${roleName(u.role)}" disabled>`}</label>
      <label class="f">Новый пароль <span class="mut">(пусто — не менять)</span><input id="a_p" type="password" autocomplete="new-password"></label></div>
-     <p class="mut" style="font-size:12px"><b>Сотрудник</b> — продажи, оплаты, приход, клиенты. <b>Руководитель</b> — всё то же, плюс удаление ошибочных записей и настройка запаса. <b>Администратор</b> — всё, включая сотрудников и Telegram-бот.</p>`,
+     <p class="mut" style="font-size:12px"><b>Сотрудник</b> — продажи, оплаты, приход, клиенты. <b>Руководитель</b> — всё то же, плюс удаление ошибочных записей и настройка запаса. <b>Администратор</b> — всё, включая аккаунты и Telegram-бот.</p>`,
      {ok:'Сохранить',onOk:async ov=>{const body={action:'update',user_id:u.id,full_name:ov.querySelector('#a_n').value,login:ov.querySelector('#a_l').value};
        if(canRole)body.role=ov.querySelector('#a_r').value;const pw=ov.querySelector('#a_p').value;if(pw)body.password=pw;
        const r=await fn('users',body);
@@ -2441,11 +2441,11 @@ R.set=async m=>{
     await q(sb.from('settings').update({value:String(tr)}).eq('key','cargo_tr'));await q(sb.from('settings').update({value:String(cn)}).eq('key','cargo_cn'));S.fresh=true;toast(`Карго: Турция ${tr}$, Китай ${cn}$ за 1 кг`);render()});
   $('#zSave')?.addEventListener('click',async()=>{const v=Math.round(num($('#zM').value));if(v<1||v>24)return toast('Введите от 1 до 24 месяцев',true);await q(sb.from('settings').update({value:String(v)}).eq('key','stock_months'));toast(`Запас: ${v} мес.`);render()});
   if(admin()){
-    $('#uAdd').onclick=()=>dialog("Новый сотрудник",`<div class="fg"><label class="f">Имя*<input id="u_n"></label><label class="f">Логин* (латиница)<input id="u_l" autocomplete="off"></label><label class="f">Пароль* (6+ символов)<input id="u_p" type="password" autocomplete="new-password"></label><label class="f">Роль<select id="u_r"><option value="xodim">Сотрудник</option><option value="rukovoditel">Руководитель</option><option value="admin">Администратор</option></select></label></div><p class="mut">Сотрудник будет входить с этим логином и паролем. Сообщите ему пароль сами.</p><p class="mut" style="font-size:12px"><b>Сотрудник</b> — продажи, оплаты, приход, клиенты. <b>Руководитель</b> — всё то же, плюс удаление ошибочных записей и настройка запаса. <b>Администратор</b> — всё, включая сотрудников и Telegram-бот.</p>`,
-      {onOk:async ov=>{await fn('users',{action:'create',full_name:ov.querySelector('#u_n').value,login:ov.querySelector('#u_l').value,password:ov.querySelector('#u_p').value,role:ov.querySelector('#u_r').value});toast('Сотрудник добавлен');render()}});
+    $('#uAdd').onclick=()=>dialog("Новый аккаунт",`<div class="fg"><label class="f">Имя*<input id="u_n"></label><label class="f">Логин* (латиница)<input id="u_l" autocomplete="off"></label><label class="f">Пароль* (6+ символов)<input id="u_p" type="password" autocomplete="new-password"></label><label class="f">Роль<select id="u_r"><option value="xodim">Сотрудник</option><option value="rukovoditel">Руководитель</option><option value="admin">Администратор</option></select></label></div><p class="mut">С этим логином и паролем будет входить владелец аккаунта. Сообщите ему пароль сами.</p><p class="mut" style="font-size:12px"><b>Сотрудник</b> — продажи, оплаты, приход, клиенты. <b>Руководитель</b> — всё то же, плюс удаление ошибочных записей и настройка запаса. <b>Администратор</b> — всё, включая аккаунты и Telegram-бот.</p>`,
+      {onOk:async ov=>{await fn('users',{action:'create',full_name:ov.querySelector('#u_n').value,login:ov.querySelector('#u_l').value,password:ov.querySelector('#u_p').value,role:ov.querySelector('#u_r').value});toast('Аккаунт добавлен');render()}});
     m.querySelectorAll('[data-ac]').forEach(b=>b.onclick=async()=>{const u=users.find(x=>x.id===b.dataset.ac);await q(sb.from('profiles').update({active:!u.active}).eq('id',u.id));render()});
     m.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>editAcc(users.find(x=>x.id===b.dataset.ed)));
-    m.querySelectorAll('[data-du]').forEach(b=>b.onclick=()=>confirmDlg("Удаление сотрудника","Учётная запись будет удалена полностью. Его записи останутся.",async()=>{await fn('users',{action:'delete',user_id:b.dataset.du});toast('Сотрудник удалён');render()}));
+    m.querySelectorAll('[data-du]').forEach(b=>b.onclick=()=>confirmDlg("Удаление аккаунта","Учётная запись будет удалена полностью. Его записи останутся.",async()=>{await fn('users',{action:'delete',user_id:b.dataset.du});toast('Аккаунт удалён');render()}));
   }
   if(mgr()&&$('#histBox'))historyCard($('#histBox'));
 };
