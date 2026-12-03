@@ -804,6 +804,8 @@ table.grid{font:14px/1.2 var(--xfont);color:var(--xcelltx);width:auto;min-width:
 .xpanel{min-height:76px!important;padding-bottom:4px!important}
 .xgrp[hidden],.xrb[hidden],.xpanel .btn[hidden]{display:none!important}
 #xTabs [data-rt=file],#xTabs [data-rt=home],#xTabs [data-rt=ins]{display:none!important}
+#xTabs{display:none!important}
+.xrib .xribc{display:none!important}
 </style>
 <!-- Sentry: dasturdagi xatolarni avtomatik yozib boradi (zapchast.sentry.io, loyiha: airfel-sklad).
      Reklama bloklagich Sentry'ni to'xtatsa ham dastur odatdagidek ishlayveradi. -->
@@ -2887,7 +2889,7 @@ $('#logoBtn').onclick=e=>{e.stopPropagation();go('dash')};$('#logoBtn').title='�
 /* ---------- har bir chizishdan keyin ---------- */
 let xRaf=0;
 function xRefresh(){xRaf=0;const m=xMain();if(!m)return;
-  setTimeout(()=>{const has=!!m.querySelector('table.grid');document.querySelectorAll('#xRib [data-xr=az],#xRib [data-xr=za],#xRib [data-xr=nf],#xRib [data-xr=sortm],#xRib [data-xr=findm]').forEach(b=>{b.hidden=!has});document.querySelectorAll('#xRib .xgrp').forEach(g=>{const bs=[...g.querySelectorAll('button,input,select')];g.hidden=bs.length>0&&bs.every(b=>b.hidden)})},0);
+  setTimeout(()=>{const has=!!m.querySelector('table.grid');document.querySelectorAll('#xRib [data-xr=az],#xRib [data-xr=za],#xRib [data-xr=nf],#xRib [data-xr=sortm],#xRib [data-xr=findm]').forEach(b=>{b.hidden=!has});document.querySelectorAll('#xRib .xgrp').forEach(g=>{const bs=[...g.querySelectorAll('button,input,select')];g.hidden=!bs.some(b=>!b.hidden)})},0);
   if(m.dataset.page!==S.page)m.dataset.page=S.page;
   const name=(PAGES.find(p=>p[0]===S.page)||['',''])[1];const tt=`${name} - Сервис Запчасти`;if($('#xTitle').textContent!==tt)$('#xTitle').textContent=tt;if(document.title!==tt)document.title=tt;
   const cmd=m.querySelector('.cmd');if(cmd)xRibbonHome(cmd);else if($('#xHome')._page!==S.page){$('#xHome')._page=S.page;xRibbonHome(null)}
@@ -3482,8 +3484,12 @@ addEventListener('hashchange',()=>xRibTab('home'));
 /* ism (doiracha) bosilsa — hisob menyusi: parol, mavzu, sozlamalar, chiqish */
 const xPwDlg=$('#meBox').onclick;{const pw=xPwDlg;$('#meBox').onclick=e=>{const r=e.currentTarget.getBoundingClientRect();const dark=document.documentElement.dataset.theme==='dark';
   xMenu(r.right-230,r.bottom+2,`<div class="xhh">${esc(S.me?.full_name||'')} · ${esc(roleName(S.me?.role))}</div><button data-a="pw">${xi('key')}Сменить пароль</button><button data-a="th">${xi('moon')}${dark?'Светлая тема':'Тёмная тема'}</button>
+    <button data-a="hdr">${xi('hdr')}${$('#shell').classList.contains('xnohdr')?'Показать':'Скрыть'} заголовки (A B C, 1 2 3)</button><button data-a="fx">${xi('fx')}${$('#shell').classList.contains('xnofx')?'Показать':'Скрыть'} строку формул</button><button data-a="keys">${xi('key')}Сочетания клавиш</button><hr>
     <button data-a="set">${xi('gear')}Параметры</button>${$('#nav .inst')?`<button data-a="inst">${xi('dl')}Установить приложение</button>`:''}<hr><button data-a="out">${xi('out')}Выйти</button>`,
-   {onClick:ev=>{const a=ev.target.closest('[data-a]')?.dataset.a;if(!a)return;xMenuClose();if(a==='pw')pw();else if(a==='th')$('#themeBtn').click();else if(a==='set')go('set');else if(a==='inst')installApp?.();else if(a==='out')xGuard(()=>$('#logoutBtn').click())}})};$('#meBox').title='Учётная запись'}
+   {onClick:ev=>{const a=ev.target.closest('[data-a]')?.dataset.a;if(!a)return;xMenuClose();if(a==='pw')pw();else if(a==='th')$('#themeBtn').click();else if(a==='set')go('set');else if(a==='inst')installApp?.();else if(a==='out')xGuard(()=>$('#logoutBtn').click());else if(a==='hdr')$('#xView [data-xr=hdr]').click();else if(a==='fx')$('#xView [data-xr=fxbar]').click();else if(a==='keys')$('#xHelp [data-xr=keys]').click()}})};$('#meBox').title='Учётная запись'}
+/* yorliqlar qatori yo'q: lenta doim ochiq; kerakli tugmalar asosiy lentada (Обновить, Всё в Excel) va ism menyusida */
+$('#shell').classList.remove('xribmin');try{localStorage.setItem('sz_xrib','1')}catch(_){}
+{const h0=xRibbonHome;xRibbonHome=function(cmd){h0(cmd);const home=$('#xHome');if(!home.querySelector('[data-g=svc]'))home.insertAdjacentHTML('beforeend',`<div class="xgrp" data-g="svc"><div class="xgb"><div class="xcol">${xBtn('','Обновить','ref',false,'data-xr="ref" title="Загрузить свежие данные"')}${xBtn('','Всё в Excel','xls',false,'data-xr="exp" title="Все данные программы в одном файле Excel"')}</div></div></div>`)}}
 sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'&&S.me){S.me=null;if(!$('#shell').classList.contains('hidden'))sessionExpired()}});
 boot();
 }
