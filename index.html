@@ -865,6 +865,9 @@ table.grid{font:14px/1.2 var(--xfont);color:var(--xcelltx);width:auto;min-width:
 .askm{padding:8px 10px;border-radius:6px;line-height:1.45;max-width:92%;font-size:13px;overflow-wrap:anywhere}
 .askm.q{align-self:flex-end;background:var(--hd)}
 .askm.a{align-self:flex-start;border:1px solid var(--line)}
+.askact{align-self:stretch;border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:13px}
+.askact>b{display:block;margin-bottom:4px}.askact p{margin:4px 0}.askact table{margin:4px 0;font-size:12px}.askact .row{margin-top:6px;gap:6px}
+.askact.no{opacity:.6}.akst,.akw{font-weight:600}
 #askQ{width:100%;resize:vertical;min-height:52px;font:inherit;box-sizing:border-box}
 </style>
 <!-- Sentry: dasturdagi xatolarni avtomatik yozib boradi (zapchast.sentry.io, loyiha: airfel-sklad).
@@ -2416,29 +2419,120 @@ function hDetails(g){
     html+=`<h3 class="hh">Запчасти (${kids.length})</h3><table class="grid lines"><thead><tr><th>Запчасть</th>${ks.map(k=>`<th>${esc(H_F[k]||k)}</th>`).join('')}<th>Действие</th></tr></thead><tbody>${kids.map(e=>`<tr><td>${esc(partById((e.new_row||e.old_row).part_id)?.name||'')}</td>${ks.map(k=>`<td>${cell(e,k)}</td>`).join('')}<td>${H_OP[e.op]}</td></tr>`).join('')}</tbody></table>`}
   return html||'<p class="mut">Подробностей нет</p>';
 }
-/* «Спросить» — AI-yordamchi (Claude Haiku 5.5): qo'llanma va dastur ma'lumotlari bo'yicha javob beradi, hech narsani o'zgartirmaydi */
+/* «Спросить» — AI-yordamchi (Claude Haiku 5.5): savollarga javob beradi; o'zgartirish so'ralsa TAKLIF tayyorlaydi —
+   kartochka chiqadi, faqat «Подтвердить» bosilganda foydalanuvchining o'z huquqi bilan oddiy tugmalar ishlatadigan funksiyalar orqali yoziladi */
 const askFmt=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>');
+const AK={sale:'Продажа',payment:'Приём оплаты',order:'Новый заказ',order_status:'Статус заказа',client:'Новый клиент',part_update:'Изменение запчасти',stock_fact:'Исправление остатка',warranty_act:'Гарантийный акт'};
+const akDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(String(d||''))?String(d):today();
+const akQty=(p,v,min=1)=>{const n=Number(v);if(!(n>=min)||n!==Math.round(n))throw new Error(`«${p.name}»: количество — целое число${min?' не меньше 1':''}`);return n};
+const akPart=id=>{const p=partById(id);if(!p)throw new Error('Запчасть не найдена — уточните название');return p};
+const akClient=id=>{const c=clientById(id);if(!c)throw new Error('Клиент не найден — уточните название');return c};
+const akTab=(head,rows,foot)=>`<table class="grid lines"><thead><tr>${head.map((h,i)=>`<th${i?' class="n"':''}>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((v,i)=>`<td${i?' class="n"':''}>${v}</td>`).join('')}</tr>`).join('')}</tbody>${foot?`<tfoot><tr>${foot.map((v,i)=>`<td${i?' class="n"':''}>${v}</td>`).join('')}</tr></tfoot>`:''}</table>`;
+/* taklifni tekshiradi va ko'rinishini tuzadi: {html, warn[], run()} — run() oddiy oynalardagi bilan bir xil yozadi */
+async function askPlan(a){
+  const x=a.input||{},warn=[];let html='',run;
+  if(a.tool==='sale'){
+    const c=akClient(x.client_id),d=x.kind==='bu30'?30:x.kind==='bu50'?50:null,date=akDate(x.date);
+    const L=(x.items||[]).map(i=>{const p=akPart(i.part_id),qty=akQty(p,i.qty);const pr=i.price_uzs!=null&&i.price_uzs!==''?Math.round(Number(i.price_uzs)):Math.round((Number(p.price_uzs)||0)*(100-(d||0))/100);if(!(pr>=0))throw new Error(`«${p.name}»: неверная цена`);return{p,qty,pr}});
+    if(!L.length)throw new Error('Нет запчастей');
+    if(d){const over=L.filter(l=>l.qty>(l.p.bu_qty||0));if(over.length)throw new Error(`На складе Б/У недостаточно: ${over.map(l=>`${l.p.name} (есть ${l.p.bu_qty||0})`).join(', ')}`)}
+    else{const over=L.filter(l=>l.qty>(l.p.qty??0));if(over.length)warn.push(`На складе недостаточно: ${over.map(l=>`${l.p.name} (есть ${l.p.qty??0})`).join(', ')} — остаток уйдёт в минус`)}
+    const zero=L.filter(l=>!(l.pr>0));if(zero.length)warn.push(`Цена 0: ${zero.map(l=>l.p.name).join(', ')}`);
+    const tot=L.reduce((s,l)=>s+l.qty*l.pr,0);
+    html=`<p>${esc(c.name)} · ${dt(date)} · ${d?`Б/У −${d}%`:'Новые запчасти'}${x.note?` · ${esc(x.note)}`:''}</p>`+akTab(['Запчасть','Кол-во','Цена, сум','Сумма, сум'],L.map(l=>[esc(l.p.name),l.qty,som(l.pr),som(l.qty*l.pr)]),['Итого',L.reduce((s,l)=>s+l.qty,0),'',som(tot)])
+      +`<p class="mut">Долг клиента: ${som(c.debt_uzs)} → ${som(Number(c.debt_uzs)+tot)} сум</p>`;
+    run=async()=>{await q(sb.rpc('create_sale',{p:{client_id:c.id,kind:'pullik',bu_disc:d,sale_date:date,usd_rate:null,note:x.note||'',items:L.map(l=>({part_id:l.p.id,qty:l.qty,price_uzs:l.pr}))}}));return'Продажа сохранена'}}
+  else if(a.tool==='payment'){
+    const c=akClient(x.client_id),date=akDate(x.date),M=['наличные','карта','перечисление','доллары'],m=M.includes(x.method)?x.method:'наличные',rate=Number(S.rate?.usd)||0,u=Number(x.amount_usd)||0;
+    let amt=Math.round(Number(x.amount_uzs)||0);
+    if(m==='доллары'&&u&&!amt){if(!rate)throw new Error('Нет курса доллара — впишите сумму в сумах');amt=Math.round(u*rate)}
+    if(!(amt>0))throw new Error('Не указана сумма оплаты');
+    const note=[m==='доллары'&&u?`$${u}`:'',x.note||''].filter(Boolean).join(' · '),after=Number(c.debt_uzs)-amt;
+    html=`<p>${esc(c.name)} · ${dt(date)} · ${esc(m)}${note?` · ${esc(note)}`:''}</p><p><b>${som(amt)} сум</b>${m==='доллары'&&u?` ($${u} по курсу ${rt(rate)})`:''}</p>
+      <p class="mut">Долг: ${som(c.debt_uzs)} → ${som(after)} сум${after<0?` (переплата ${som(-after)} сум останется авансом)`:''}</p>`;
+    run=async()=>{await q(sb.rpc('add_payment',{p:{client_id:c.id,amount_uzs:amt,method:m,pay_date:date,usd_rate:m==='доллары'?(rate||null):null,note}}));return'Оплата сохранена'}}
+  else if(a.tool==='order'){
+    const date=akDate(x.date),by=new Map(),noSup=[];
+    for(const i of x.items||[]){const p=akPart(i.part_id),qty=akQty(p,i.qty),sid=x.supplier_id||supOfPart(p);if(!sid){noSup.push(p.name);continue}
+      if(!by.has(sid))by.set(sid,[]);by.get(sid).push({p,qty,cost:p.sebest_usd??p.cost_usd??null})}
+    if(noSup.length)throw new Error(`Не указан поставщик для: ${noSup.join(', ')} — назовите поставщика`);
+    if(!by.size)throw new Error('Нет запчастей');
+    html=[...by].map(([sid,L])=>`<p>${esc(S.suppliers.find(s=>s.id==sid)?.name||'')} · ${dt(date)}${x.note?` · ${esc(x.note)}`:''}</p>`+akTab(['Запчасть','Кол-во','Себест. $','Сумма $'],L.map(l=>[esc(l.p.name),l.qty,l.cost==null?'нет цены':usd(l.cost),l.cost==null?'':usd(l.qty*l.cost)]))).join('');
+    if(by.size>1)warn.push(`Будет ${by.size} отдельных заказа — по поставщикам`);
+    run=async()=>{for(const[sid,L]of by)await q(sb.rpc('create_order',{p:{supplier_id:Number(sid),order_date:date,note:x.note||'',items:L.map(l=>({part_id:l.p.id,qty:l.qty,cost_usd:l.cost}))}}));return by.size>1?`Создано заказов: ${by.size}`:'Заказ сохранён'}}
+  else if(a.tool==='order_status'){
+    const o=await q(sb.from('orders').select('id,order_date,status,suppliers(name),order_items(part_id,qty)').eq('id',x.order_id).maybeSingle());if(!o)throw new Error('Заказ не найден');
+    const ST={zakaz:'Заказано',yolda:'В пути',keldi:'Получено',bekor:'Отменён'},rec=x.status==='received',date=akDate(x.date);
+    if(rec&&!['zakaz','yolda'].includes(o.status))throw new Error(`Заказ №${o.id} уже: ${ST[o.status]||o.status}`);
+    if(!rec&&o.status!=='zakaz')throw new Error(`Заказ №${o.id} уже: ${ST[o.status]||o.status}`);
+    if(rec&&date<o.order_date)throw new Error(`Дата получения не может быть раньше даты заказа (${dt(o.order_date)})`);
+    html=`<p>Заказ №${o.id} · ${esc(o.suppliers?.name||'')} · от ${dt(o.order_date)}</p><p><b>${ST[o.status]} → ${rec?`Получено ${dt(date)}`:'В пути'}</b></p>`
+      +akTab(['Запчасть','Кол-во'],(o.order_items||[]).map(i=>[esc(partById(i.part_id)?.name||''),i.qty]))+(rec?'<p class="mut">Запчасти добавятся на склад.</p>':'');
+    run=async()=>{if(rec){await q(sb.rpc('receive_order',{p_order:o.id,p_date:date}));return'Запчасти добавлены на склад'}await q(sb.from('orders').update({status:'yolda'}).eq('id',o.id));return'Заказ отмечен «В пути»'}}
+  else if(a.tool==='client'){
+    const name=String(x.name||'').trim();if(!name)throw new Error('Нет названия клиента');
+    const row={name,type:x.type==='korporatsiya'?'korporatsiya':'master',city:x.city||null,contact:x.contact||null,phone:x.phone||null,note:x.note||null,active:true};
+    if(S.clients.some(c=>c.name.trim().toLowerCase()===name.toLowerCase()))warn.push('Клиент с таким названием уже есть');
+    html=akTab(['Поле','Значение'],[['Название',esc(name)],['Тип',row.type==='korporatsiya'?'Корпорация':'Мастер / сервис'],...[['Город',row.city],['Ответственное лицо',row.contact],['Телефон',row.phone],['Примечание',row.note]].filter(r=>r[1]).map(r=>[r[0],esc(r[1])])]);
+    run=async()=>{await q(sb.from('clients').insert(row));return'Клиент добавлен'}}
+  else if(a.tool==='part_update'){
+    const p=akPart(x.part_id),row={},R=[];
+    if(x.price_uzs!=null&&x.price_uzs!==''){const v=Math.round(Number(x.price_uzs));if(!(v>=0))throw new Error('Неверная цена');row.price_uzs=v;R.push(['Цена продажи, сум',som(p.price_uzs),som(v)])}
+    if(x.min_qty!=null&&x.min_qty!==''){const v=Math.round(Number(x.min_qty));if(!(v>=0))throw new Error('Неверный мин. запас');row.min_qty=v;R.push(['Мин. запас',p.min_qty??'',v])}
+    if(!R.length)throw new Error('Не указано, что менять');
+    html=`<p>${esc(p.name)}${p.code?` · ${esc(p.code)}`:''}</p>`+akTab(['Поле','Было','Станет'],R);
+    run=async()=>{await q(sb.from('parts').update(row).eq('id',p.id));return'Запчасть сохранена'}}
+  else if(a.tool==='stock_fact'){
+    const reason=String(x.reason||'').trim()||'Исправление (помощник)';
+    const L=(x.items||[]).map(i=>{const p=akPart(i.part_id),f=akQty(p,i.fact,0);return{p,f,d:f-p.qty}});
+    const ch=L.filter(l=>l.d);if(!ch.length)throw new Error('Остаток уже такой — менять нечего');
+    html=akTab(['Запчасть','В программе','Факт','Разница'],ch.map(l=>[esc(l.p.name),l.p.qty,l.f,(l.d>0?'+':'')+l.d]))+`<p class="mut">Причина: ${esc(reason)}</p>`;
+    run=async()=>{await q(sb.from('adjustments').insert(ch.map(l=>({part_id:l.p.id,qty_delta:l.d,reason}))));return'Остатки обновлены'}}
+  else if(a.tool==='warranty_act'){
+    const c=akClient(x.client_id),date=akDate(x.date),issue=!!x.issue_new;
+    const L=(x.items||[]).map(i=>{const p=akPart(i.part_id);return{p,qty:akQty(p,i.qty)}});if(!L.length)throw new Error('Нет запчастей');
+    if(issue){const over=L.filter(l=>l.qty>(l.p.qty??0));if(over.length)warn.push(`На складе недостаточно: ${over.map(l=>l.p.name).join(', ')} — остаток уйдёт в минус`)}
+    html=`<p>${esc(c.name)} · ${dt(date)}${x.kotyol?` · Котёл: ${esc(x.kotyol)}`:''}${x.note?` · ${esc(x.note)}`:''}</p>`+akTab(['Запчасть','По акту'],L.map(l=>[esc(l.p.name),l.qty]))
+      +`<p class="mut">${issue?'Новые запчасти выданы сразу — остаток склада уменьшится.':'Новые запчасти пока не выданы.'}</p>`;
+    run=async()=>{await q(sb.rpc('warranty_save',{p_rows:L.map(l=>({client_id:c.id,part_id:l.p.id,act_date:date,qty_act:l.qty,qty_new:issue?l.qty:null,kotyol:x.kotyol||'',note:x.note||''})),p_mode:'add'}));return'Акт сохранён'}}
+  else throw new Error('Неизвестное действие');
+  return{html,warn,run}}
+const akNote=a=>`[${AK[a.tool]||a.tool}: ${a.st==='ok'?'выполнено':a.st==='no'?'отменено пользователем':a.st==='err'?'не выполнено — '+(a.msg||''):'ждёт подтверждения'}]`;
 function askDlg(pre){
   S.askHist=S.askHist||[];let busyA=false;
   const ov=dialog('Спросить помощника',`<div class="askl" id="askL"></div>
-   <textarea id="askQ" rows="2" placeholder="Например: как принять оплату? · сколько должен Ангрен? · что нужно заказать?"></textarea>
-   <p class="mut" style="font-size:12px;margin:4px 0 0">Помощник отвечает по руководству и данным программы и ничего не меняет. Enter — отправить, Shift+Enter — новая строка.</p>`,
+   <textarea id="askQ" rows="2" placeholder="Например: сколько должен Ангрен? · продай Ангрену 2 фильтра · Ангрен оплатил 500 000 наличными"></textarea>
+   <p class="mut" style="font-size:12px;margin:4px 0 0">Помощник отвечает на вопросы и может подготовить продажу, оплату, заказ и другие записи — они сохранятся только после кнопки «Подтвердить». Enter — отправить, Shift+Enter — новая строка.</p>`,
    {ok:'Отправить',cancel:'Закрыть',onOk:async()=>{await send();return false}});
   ov.querySelector('.dlg').classList.add('askdlg');
   const L=ov.querySelector('#askL'),Q=ov.querySelector('#askQ');
-  const draw=()=>{L.innerHTML=S.askHist.length?S.askHist.map(m=>`<div class="askm ${m.role==='user'?'q':'a'}">${m.role==='user'?esc(m.content):askFmt(m.content)}</div>`).join(''):'<div class="mut">Задайте вопрос о работе в программе или о данных: остатках, долгах, заказах, продажах.</div>';L.scrollTop=L.scrollHeight};
-  const send=async()=>{const q=Q.value.trim();if(!q||busyA)return;busyA=true;Q.value='';
-    const hist=S.askHist.slice(-6);S.askHist.push({role:'user',content:q});draw();
+  const card=(a,hi,ai)=>`<div class="askact${a.st?' '+a.st:''}"><b>${esc(AK[a.tool]||a.tool)}</b>${a.v?a.v.html+a.v.warn.map(w=>`<p class="akw">Внимание: ${esc(w)}</p>`).join(''):''}
+    <div class="row">${!a.st?(a.v?`<button type="button" class="btn pri sm" data-ak="${hi}.${ai}">Подтвердить</button><button type="button" class="btn sm" data-an="${hi}.${ai}">Отмена</button>`:''):`<span class="akst">${a.st==='ok'?'✓ '+esc(a.msg||'Выполнено'):a.st==='no'?'Отменено':'Не выполнено: '+esc(a.msg||'')}</span>`}</div></div>`;
+  const draw=()=>{L.innerHTML=S.askHist.length?S.askHist.map((m,hi)=>`<div class="askm ${m.role==='user'?'q':'a'}">${m.role==='user'?esc(m.content):askFmt(m.content)}</div>${(m.acts||[]).map((a,ai)=>card(a,hi,ai)).join('')}`).join(''):'<div class="mut">Задайте вопрос или попросите записать продажу, оплату, заказ — помощник подготовит, вы проверите и подтвердите.</div>';L.scrollTop=L.scrollHeight};
+  const actOf=s=>{const[h,i]=String(s).split('.').map(Number);return S.askHist[h]?.acts?.[i]};
+  L.addEventListener('click',async e=>{const b=e.target.closest('[data-ak],[data-an]');if(!b)return;
+    const a=actOf(b.dataset.ak||b.dataset.an);if(!a||a.st||a.busy)return;
+    if(b.dataset.an){a.st='no';draw();return}
+    a.busy=true;b.disabled=true;b.textContent='Сохраняю…';
+    try{await loadAll(true);const v=await askPlan(a);a.msg=await v.run();a.st='ok';toast(a.msg);await loadAll(true);render()}
+    catch(er){a.st='err';a.msg=errText(er);if(!er.shown)toast(a.msg,true)}
+    finally{a.busy=false;draw()}});
+  const send=async()=>{const t=Q.value.trim();if(!t||busyA)return;busyA=true;Q.value='';
+    const hist=S.askHist.slice(-6).map(m=>({role:m.role,content:m.content+(m.acts?.length?'\n'+m.acts.map(akNote).join('\n'):'')}));
+    S.askHist.push({role:'user',content:t});draw();
     L.insertAdjacentHTML('beforeend','<div class="askm a mut">Думаю…</div>');L.scrollTop=L.scrollHeight;
-    try{const r=await fn0('ask',{q,history:hist});S.askHist.push({role:'assistant',content:r.answer||''})}
-    catch(e){S.askHist.pop();Q.value=q;toast(errText(e),true)}
+    try{const r=await fn0('ask',{q:t,history:hist});const acts=(r.actions||[]).map(x=>({tool:x.tool,input:x.input}));
+      if(acts.length)await loadAll(true);
+      for(const a of acts){try{a.v=await askPlan(a)}catch(er){a.st='err';a.msg=errText(er)}}
+      S.askHist.push({role:'assistant',content:r.answer||'',acts})}
+    catch(e){S.askHist.pop();Q.value=t;toast(errText(e),true)}
     finally{busyA=false;draw();Q.focus()}};
   Q.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.stopPropagation();send()}});
   if(pre)Q.value=pre;draw();setTimeout(()=>Q.focus(),50);return ov}
 document.addEventListener('click',e=>{if(e.target.closest?.('#askBtn,[data-ask]')){e.preventDefault();askDlg()}});
 function aiCard(box){
   box.innerHTML=`<div class="card" style="margin-bottom:12px"><h2>Помощник (ИИ)</h2>
-   <p class="mut" style="margin-top:0">Кнопка «Спросить» вверху экрана: отвечает на вопросы по работе в программе и по данным (модель Claude Haiku). Нужен ключ Anthropic API: console.anthropic.com → API Keys. Вопросы оплачиваются с вашего счёта Anthropic. Ключ хранится на сервере и в резервную копию не попадает.</p>
+   <p class="mut" style="margin-top:0">Кнопка «Спросить» вверху экрана: отвечает на вопросы по работе в программе и по данным, готовит продажи, оплаты, заказы и другие записи — они сохраняются только после «Подтвердить» (модель Claude Haiku). Нужен ключ Anthropic API: console.anthropic.com → API Keys. Вопросы оплачиваются с вашего счёта Anthropic. Ключ хранится на сервере и в резервную копию не попадает.</p>
    <p id="aiSt">Проверяю…</p>
    <div class="row"><input id="aiKey" type="password" autocomplete="off" placeholder="sk-ant-…" style="flex:1 1 260px" aria-label="Ключ Anthropic API"><button class="btn pri" id="aiSave">Сохранить ключ</button><button class="btn" id="aiDel" hidden>Удалить ключ</button></div></div>`;
   const st=box.querySelector('#aiSt'),inp=box.querySelector('#aiKey');
@@ -2485,6 +2579,10 @@ const GUIDE_HTML=`
 <h3>Поставщики и настройки</h3>
 <ul><li><b>Поставщики:</b> новый поставщик или модель котла — пустая строка внизу таблицы → Ctrl+S.</li><li><b>Курс валют:</b> обновляется сам каждый день. Можно вписать свой на сегодня.</li><li><b>Запас на складе:</b> на сколько месяцев считать «Нужно заказать» (сейчас 3).</li><li><b>Карго:</b> цена за 1 кг для Турции и Китая.</li><li><b>Аккаунты:</b> «+ Добавить аккаунт» → имя, логин, пароль, роль.</li><li><b>История:</b> кто, когда и что сделал.</li></ul>
 <table class="gtab"><thead><tr><th>Роль</th><th>Что может</th></tr></thead><tbody><tr><td>Сотрудник</td><td>Продажи, оплаты, приход, клиенты</td></tr><tr><td>Руководитель</td><td>+ удаление ошибочных записей</td></tr><tr><td>Администратор</td><td>Всё, включая аккаунты</td></tr></tbody></table>
+<h3>Помощник «Спросить»</h3>
+<p>Кнопка «Спросить» вверху экрана. Помощник отвечает на вопросы о работе и о данных, а ещё может подготовить запись: продажу, оплату, заказ, «В пути» / «Получено», нового клиента, цену запчасти, остаток, гарантийный акт.</p>
+<ol><li>Напишите обычными словами: «Ангрен взял 2 фильтра», «Ангрен оплатил 500 000 наличными».</li><li>Проверьте карточку: клиент, запчасти, количество, сумма.</li><li>«Подтвердить» — запись сохранится. «Отмена» — ничего не изменится.</li></ol>
+<p>Без «Подтвердить» помощник ничего не меняет. Отменить уже сохранённое — стрелка ↶.</p>
 <h3>Отмена действий и резервная копия</h3>
 <ul><li><b>Отменить действие:</b> стрелка ↶ вверху слева (Ctrl+Z). Отменяет и уже сохранённое. Вернуть — ↷ (Ctrl+Y).</li><li><b>Резервная копия:</b> каждую ночь в 00:00 бот присылает файл со всеми данными только администратору. Копия прямо сейчас — написать боту /backup.</li></ul>
 <h3>Телефон и клавиши</h3>
