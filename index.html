@@ -596,6 +596,14 @@ select.cbxsel{display:none!important}
 @media(max-width:1100px){.dtops{grid-template-columns:minmax(0,1fr)}.dtops>div{padding:12px 0 0;border-left:0;border-top:1px solid var(--line);margin-top:12px}.dtops>div:first-child{padding-top:0;border-top:0;margin-top:0}}
 .dtt{position:fixed;z-index:90;pointer-events:none;background:var(--card);color:var(--ink);border:1px solid var(--line2);box-shadow:var(--sh);border-radius:6px;padding:6px 9px;font-size:12px;line-height:1.45;display:none;max-width:260px}
 .dtt b{font-weight:600}.dtt i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
+
+/* Настройки → Данные */
+.dlist{display:grid;gap:0;border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.drow{display:grid;grid-template-columns:28px 1fr auto;gap:10px;align-items:center;padding:8px 12px;border-top:1px solid var(--line)}
+.drow:first-child{border-top:0}.drow .dn{width:22px;height:22px;border-radius:50%;background:var(--hd);display:grid;place-items:center;font-size:12px;font-weight:600;color:var(--ink2)}
+.drow .dt{display:flex;flex-direction:column;min-width:0}.drow .dt .mut{font-size:12px}
+.card.dz{border-left:3px solid #c42b1c}
+.btn.danger,button.danger{background:#c42b1c;border-color:#c42b1c;color:#fff}.btn.danger:hover,button.danger:hover{background:#a52517}
 </style>
 <!-- Sentry: dasturdagi xatolarni avtomatik yozib boradi (zapchast.sentry.io, loyiha: airfel-sklad).
      Reklama bloklagich Sentry'ni to'xtatsa ham dastur odatdagidek ishlayveradi. -->
@@ -1557,6 +1565,99 @@ async function adjustStock(){
     const a=[...body.querySelectorAll('input[data-id]')];let k=a.indexOf(i);for(const v of vals){const el=a[k++];if(!el)break;el.value=v;fact.set(el.dataset.id,v)}info();toast(`Вставлено: ${Math.min(vals.length,a.length-a.indexOf(i))}`)});
   draw();
 }
+/* ===== Настройки → «Данные»: har bir bo'lim uchun Excel'dan yuklash va hammasini tozalash =====
+   Tartib: 1) Поставщики и модели → 2) Запчасти → 3) Клиенты → keyin Заказы, Продажи, Оплаты, Гарантия.
+   Har bir import oldin faylni o'qib, nechta qator topilganini ko'rsatadi; «Импортировать» bosilgandagina yoziladi. */
+const GRP_DEF={1:'1. Арматура и реле',2:'2. Датчики и электроды',3:'3. Платы и проводка',4:'4. Вентиляторы',5:'5. Расширительные баки',6:'6. Газ. клапан и насосы',7:'7. Вторичные теплообменники',8:'8. Основные теплообменники',9:'9. Гидроблоки и прочее',10:'10. Прочее'};
+/* Excel'dagi guruh raqami (1, 2 …) → dasturdagi guruh nomi («1. Арматура и реле») */
+function grpFromCell(v){const t=String(v??'').trim();if(!t)return null;if(/^\d+$/.test(t)){const n=Number(t);
+  return [...new Set(S.parts.map(p=>p.grp).filter(Boolean))].find(g=>new RegExp('^'+n+'\\.\\s').test(g))||GRP_DEF[n]||`${n}. Группа ${n}`}return t}
+/* Excel kodni son qilib saqlaganda «792.» tushib qoladi (7022020014 → 792.7022020014) */
+const codeFromCell=v=>{if(v==null)return null;let t=String(v).trim().replace(/\s+/g,' ');if(!t)return null;if(/^(70|30|10)\d{8}$/.test(t))t='792.'+t;return t};
+async function xlsxRows(file){const wb=XLSX.read(await file.arrayBuffer());return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:'',raw:true})}
+const xHead=(a,re)=>a.slice(0,40).findIndex(r=>r.some(c=>re.test(String(c).toLowerCase().trim())));
+/* umumiy oyna: fayl tanlanadi → ko'rinish → «Импортировать» */
+function importDlg(title,help,parse,save,extra=''){
+  const ov=dialog(title,`<p class="mut" style="margin-top:0">${help}</p>${extra}<div class="fg"><label class="f">Файл Excel*<input id="im_f" type="file" accept=".xlsx,.xls,.csv"></label></div><div id="im_p" class="mut"></div>`,
+    {ok:'Импортировать',onOk:async ov=>{if(!ov._rows?.length)throw new Error('Выберите файл с данными');const msg=await save(ov._rows,ov);toast(msg);await loadAll(true);render()}});
+  ov.querySelector('#im_f').onchange=async e=>{const f=e.target.files[0];if(!f)return;const p=ov.querySelector('#im_p');
+    try{const r=await parse(await xlsxRows(f),ov);ov._rows=r.rows;p.innerHTML=r.html}catch(err){ov._rows=null;p.innerHTML=`<span class="red">${esc(err.message||err)}</span>`}};
+  return ov}
+function importSuppliers(){importDlg('Импорт поставщиков и моделей',
+  'Столбцы: <b>Поставщик</b>, Страна (Турция / Китай — от неё зависит карго), Доставка (дней), <b>Модель</b> (котёл), Запчастей по плану. Каждая строка — поставщик и, если указана, его модель. Уже существующие не дублируются.',
+  a=>{const hi=xHead(a,/поставщик|postavshik|supplier|yetkazib/);if(hi<0)throw new Error('Не найден столбец «Поставщик»');
+    const h=a[hi].map(x=>String(x).toLowerCase().trim()),col=re=>h.findIndex(x=>re.test(x));
+    const c={s:col(/поставщик|postavshik|supplier|yetkazib/),co:col(/стран|davlat|country/),ld:col(/доставк|lead|kun|дней/),m:col(/модел|model|котел|котёл|kotyol/),pl:col(/план|plan|всего/)};
+    const rows=a.slice(hi+1).map(r=>({s:String(r[c.s]??'').trim(),co:c.co>=0?String(r[c.co]??'').trim():'',ld:c.ld>=0?num(r[c.ld]):0,m:c.m>=0?String(r[c.m]??'').trim():'',pl:c.pl>=0?num(r[c.pl]):0})).filter(r=>r.s);
+    const ns=new Set(rows.map(r=>r.s.toLowerCase()).filter(x=>!S.suppliers.some(s=>s.name.trim().toLowerCase()===x))).size;
+    const nm=new Set(rows.filter(r=>r.m).map(r=>r.m.toLowerCase()).filter(x=>!S.products.some(p=>p.name.trim().toLowerCase()===x))).size;
+    return{rows,html:`Строк: <b>${rows.length}</b> · новых поставщиков: <b>${ns}</b> · новых моделей: <b>${nm}</b>`}},
+  async rows=>{let ns=0,nm=0;for(const r of rows){let s=S.suppliers.find(x=>x.name.trim().toLowerCase()===r.s.toLowerCase());
+      if(!s){[s]=await q(sb.from('suppliers').insert({name:r.s,country:r.co||null,lead_days:r.ld>0?Math.round(r.ld):30}).select());S.suppliers.push(s);ns++}
+      if(r.m&&!S.products.some(p=>p.name.trim().toLowerCase()===r.m.toLowerCase())){const[p]=await q(sb.from('products').insert({name:r.m,supplier_id:s.id,parts_planned:r.pl>0?Math.round(r.pl):null}).select());S.products.push(p);nm++}}
+    return`Добавлено поставщиков: ${ns}, моделей: ${nm}`})}
+function importClients(){importDlg('Импорт клиентов',
+  'Столбцы: <b>Клиент</b> (или Название), Тип (Мастер / Корпорация), Город, Ответственный, Телефон, Примечание. Клиент с таким же названием не дублируется — у него обновятся заполненные поля.',
+  a=>{const hi=xHead(a,/^клиент|^название|^наименование|^mijoz|^client|^name/);if(hi<0)throw new Error('Не найден столбец «Клиент» или «Название»');
+    const h=a[hi].map(x=>String(x).toLowerCase().trim()),col=(re,not)=>h.findIndex(x=>re.test(x)&&!(not&&not.test(x)));
+    const c={n:col(/^клиент|^название|^наименование|^mijoz|^client|^name/),t:col(/^тип|turi|type/),ci:col(/город|shahar|city|регион/),co:col(/ответств|контакт|contact|mas.?ul/),ph:col(/телеф|phone|tel/),no:col(/примеч|izoh|note|comment/)};
+    const g=(r,i)=>i>=0?String(r[i]??'').trim():'';
+    const rows=a.slice(hi+1).map(r=>({name:g(r,c.n),type:/корп|korp/i.test(g(r,c.t))?'korporatsiya':'master',city:g(r,c.ci)||null,contact:g(r,c.co)||null,phone:g(r,c.ph)||null,note:g(r,c.no)||null})).filter(r=>r.name);
+    const nw=rows.filter(r=>!S.clients.some(x=>x.name.trim().toLowerCase()===r.name.toLowerCase())).length;
+    return{rows,html:`Найдено клиентов: <b>${rows.length}</b> · новых: <b>${nw}</b>, обновятся: <b>${rows.length-nw}</b>. Например: ${rows.slice(0,3).map(r=>esc(r.name)).join(', ')}`}},
+  async rows=>{const ins=[],seen=new Set();let upd=0;
+    for(const r of rows){const k=r.name.toLowerCase();if(seen.has(k))continue;seen.add(k);const old=S.clients.find(x=>x.name.trim().toLowerCase()===k);
+      if(old){const ch={};for(const f of['city','contact','phone','note'])if(r[f])ch[f]=r[f];if(Object.keys(ch).length){await q(sb.from('clients').update(ch).eq('id',old.id));upd++}}else ins.push({...r,active:true})}
+    if(ins.length)await q(sb.from('clients').insert(ins));return`Добавлено клиентов: ${ins.length}, обновлено: ${upd}`})}
+function importPays(){importDlg('Импорт оплат',
+  'Столбцы: Дата, <b>Клиент</b>, <b>Сумма</b> (сум), Способ (наличные / карта / перечисление / доллары), Примечание. Клиент ищется по точному названию.',
+  a=>{const hi=xHead(a,/^клиент|^mijoz|^client/);if(hi<0)throw new Error('Не найден столбец «Клиент»');
+    const h=a[hi].map(x=>String(x).toLowerCase().trim()),col=(re,not)=>h.findIndex(x=>re.test(x)&&!(not&&not.test(x)));
+    const c={d:col(/дата|sana|date/),cl:col(/^клиент|^mijoz|^client/),a:col(/сумм|summa|amount|оплат/,/\$|usd|долл/),m:col(/способ|usul|method|тип/),n:col(/примеч|izoh|note/)};
+    if(c.a<0)throw new Error('Не найден столбец «Сумма»');
+    const dd=v=>{if(typeof v==='number'){const d=new Date(Math.round((v-25569)*864e5));return d.toISOString().slice(0,10)}const t=String(v||'').trim();const m=t.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})$/);
+      if(m)return`${m[3].length===2?'20'+m[3]:m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;return/^\d{4}-\d{2}-\d{2}/.test(t)?t.slice(0,10):today()};
+    const M=['наличные','карта','перечисление','доллары'];
+    const rows=a.slice(hi+1).filter(r=>String(r[c.cl]??'').trim()&&num(r[c.a])>0).map(r=>{const n=String(r[c.cl]).trim(),cl=S.clients.find(x=>x.name.trim().toLowerCase()===n.toLowerCase());
+      const mt=String(c.m>=0?r[c.m]:'').toLowerCase().trim();return{n,cl,amount:num(r[c.a]),date:c.d>=0?dd(r[c.d]):today(),method:M.find(x=>mt&&x.startsWith(mt.slice(0,4)))||'наличные',note:c.n>=0?String(r[c.n]??'').trim():''}});
+    const bad=rows.filter(r=>!r.cl);const ok=rows.filter(r=>r.cl);
+    return{rows:ok,html:`Оплат: <b>${ok.length}</b> на сумму <b>${som(ok.reduce((s,r)=>s+r.amount,0))}</b> сум${bad.length?` · <span class="red">клиент не найден: ${bad.length} (${esc([...new Set(bad.map(r=>r.n))].slice(0,5).join(', '))}) — эти строки пропустятся</span>`:''}`}},
+  async rows=>{for(const r of rows)await q(sb.rpc('add_payment',{p:{client_id:r.cl.id,amount_uzs:Math.round(r.amount),method:r.method,pay_date:r.date>today()?today():r.date,usd_rate:r.method==='доллары'?(Number(S.rate?.usd)||null):null,note:r.note}}));
+    return`Загружено оплат: ${rows.length}`})}
+/* «Очистить данные» — faqat administrator. Avval Excel nusxa taklif qilinadi; tasdiq uchun «УДАЛИТЬ» deb yoziladi. */
+function clearDataDlg(mode){const all=mode==='all';
+  const ov=dialog(all?'Удалить все данные':'Удалить все операции',`<p style="margin-top:0"><b>${all?'Будут удалены: продажи, оплаты, заказы, гарантийные акты, склад Б/У, история — а также все запчасти, клиенты, поставщики и модели.':'Будут удалены: продажи, оплаты, заказы, гарантийные акты, склад Б/У, корректировки остатков и история.'}</b></p>
+   <p>${all?'Останутся: аккаунты, курс валют и настройки (запас, карго). Программа станет пустой — для загрузки базы заново.':'Останутся: запчасти с ценами, клиенты, поставщики, модели, аккаунты и настройки. Остатки и долги станут 0.'}</p>
+   <p class="red">Вернуть удалённое нельзя. Сначала сохраните копию: <button type="button" class="btn sm" id="cdBk">Скачать всё в Excel</button></p>
+   <label class="f">Чтобы подтвердить, напишите <b>УДАЛИТЬ</b><input id="cdW" autocomplete="off"></label>`,
+   {ok:all?'Удалить всё':'Удалить операции',onOk:async ov=>{if(ov.querySelector('#cdW').value.trim().toUpperCase()!=='УДАЛИТЬ')throw new Error('Напишите слово УДАЛИТЬ');
+     const r=await q(sb.rpc('admin_clear',{p_mode:all?'all':'ops'}));toast(all?'Все данные удалены — программа пустая':'Операции удалены — остатки и долги обнулены');S.dp=null;await loadAll(true);render()}});
+  ov.querySelector('[data-ok]').classList.add('danger');
+  ov.querySelector('#cdBk').onclick=e=>exportAll(e.currentTarget)}
+function dataCard(box){
+  const row=(n,t,d,btn)=>`<div class="drow"><span class="dn">${n}</span><div class="dt"><b>${t}</b><span class="mut">${d}</span></div>${btn}</div>`;
+  const b=(id,l='Импорт Excel')=>`<button class="btn sm" id="${id}">${l}</button>`;
+  box.innerHTML=`<div class="card" style="margin-bottom:12px"><h2>Данные: загрузка из Excel</h2>
+   <p class="mut" style="margin-top:-4px">Чтобы загрузить базу с нуля, идите сверху вниз: сначала поставщики и модели, потом запчасти, потом клиенты — остальное по желанию.</p>
+   <div class="dlist">
+    ${row(1,'Поставщики и модели','Поставщик, Страна, Доставка, Модель',b('dImS'))}
+    ${row(2,'Запчасти','Наименование, коды, Group, Eur / USD, Gramm, Prodaja — в выбранную модель',b('dImP'))}
+    ${row(3,'Клиенты','Клиент, Тип, Город, Ответственный, Телефон',b('dImC'))}
+    ${row(4,'Заказы / Приход','Код или Наименование, Кол-во — новый заказ',b('dImO'))}
+    ${row(5,'Продажи','Код или Наименование, Кол-во, Цена — продажа одному клиенту',b('dImSa'))}
+    ${row(6,'Оплаты','Дата, Клиент, Сумма, Способ',b('dImY'))}
+    ${row(7,'Гарантия','Дата, Мастер, Запчасть, По акту, Выдано новых, Возвращено б/у',b('dImW'))}
+   </div><input type="file" id="dSaF" accept=".xlsx,.xls,.csv" hidden><input type="file" id="dWF" accept=".xlsx,.xls,.csv" hidden></div>
+   ${admin()?`<div class="card dz" style="margin-bottom:12px"><h2>Очистить данные</h2>
+    <p class="mut" style="margin-top:-4px">Для начала работы с нуля. Только для администратора. Перед удалением программа предложит скачать копию в Excel.</p>
+    <div class="row"><button class="btn" id="dClrO">Удалить все операции…</button><button class="btn danger" id="dClrA">Удалить всё…</button></div>
+    <p class="mut" style="font-size:12px;margin:8px 0 0">«Удалить все операции» — продажи, оплаты, заказы, акты и история; запчасти, клиенты и цены остаются. «Удалить всё» — программа становится пустой (кроме аккаунтов и настроек).</p></div>`:''}`;
+  const on=(id,f)=>{const el=box.querySelector('#'+id);if(el)el.onclick=f};
+  on('dImS',importSuppliers);on('dImP',()=>S.products.length?importParts():toast('Сначала загрузите поставщиков и модели (шаг 1)',true));on('dImC',importClients);
+  on('dImO',()=>importOrderDlg());on('dImY',importPays);
+  on('dImSa',()=>{const f=box.querySelector('#dSaF');f.value='';f.click()});box.querySelector('#dSaF').onchange=e=>{const f=e.target.files[0];if(f)newSale('pullik',null,f)};
+  on('dImW',()=>{const f=box.querySelector('#dWF');f.value='';f.click()});box.querySelector('#dWF').onchange=async e=>{const fl=e.target.files[0];if(!fl)return;try{busy(1);await importActs(fl)}catch(err){if(!err.shown)toast('Не удалось загрузить: '+(err.message||err),true)}finally{busy(-1)}};
+  on('dClrO',()=>clearDataDlg('ops'));on('dClrA',()=>clearDataDlg('all'))}
 function importParts(){
   const ov=dialog("Импорт запчастей из Excel",`<p class="mut">Столбцы файла: <b>Наименование</b>, PART CODE, MANUFACTURING CODE, DESCRPTION, TANIMLAMA, Group, Gramm, <b>Prodaja</b> (или Цена), Себестоимость $ — берутся те, что есть. У запчастей этой модели с таким же названием обновятся цена и коды, новые будут добавлены.</p>
    <div class="fg"><label class="f">Модель*<select id="i_prod">${S.products.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label><label class="f">Файл Excel*<input id="i_file" type="file" accept=".xlsx,.xls,.csv"></label></div><div id="i_prev" class="mut"></div>`,
@@ -1571,15 +1672,15 @@ function importParts(){
     if(hi<0){ov.querySelector('#i_prev').textContent='Не найден столбец «Наименование»';return}
     const h=a[hi].map(x=>String(x).toLowerCase().trim());const col=(re,not)=>h.findIndex(x=>re.test(x)&&!(not&&not.test(x)));
     /* "tannarx" so'zida "narx" bor: narx ustuni tannarxni olib qo'ymasligi uchun ajratiladi */
-    const c={name:col(/наименование|nomi|название/),code:col(/part code|^kod$|^код$/),mfg:col(/manufactur/),en:col(/descr/),tr:col(/tanimlama|tanımlama/),grp:col(/^group|guruh|^группа/),w:col(/gramm|og'irlig|^вес|^ves/),price:col(/prodaja|narx|price|цена/,/tannarx|cost|себест|sebest|eur|usd|евро|\$|€/),cost:col(/tannarx|cost|себест|sebest/),
-      eurc:col(/eur.*текущ|eur.*tekush|текущ/),eurn:col(/eur.*нов|eur.*yangi|новая/),usd:col(/usd|\(\$\)/,/sebest|себест|cargo|карго/)};
+    const c={name:col(/наименование|nomi|название/),code:col(/part code|^kod$|^код$/),mfg:col(/manufactur/),en:col(/descr/),tr:col(/tanimlama|tanımlama/),grp:col(/^group|guruh|^группа/),w:col(/gramm|og'irlig|^вес|^ves/),price:(h.findIndex(x=>/prodaja|продаж|sotuv/.test(x))>=0?h.findIndex(x=>/prodaja|продаж|sotuv/.test(x)):col(/narx|price|цена/,/tannarx|cost|себест|sebest|new price|eur|usd|\$/)),_p:col(/prodaja|narx|price|цена/,/tannarx|cost|себест|sebest|eur|usd|евро|\$|€/),cost:col(/tannarx|cost|себест|sebest/),
+      eurc:(col(/eur.*текущ|eur.*tekush|текущ/)>=0?col(/eur.*текущ|eur.*tekush|текущ/):col(/^eur$|^euro?$|^€$|^цена eur$/)),eurn:col(/eur.*нов|eur.*yangi|новая/),usd:col(/usd|\(\$\)|new price|^\$$/,/sebest|себест|cargo|карго/)};
     const cell=(r,i)=>i>=0&&String(r[i]??'').trim()!==''?r[i]:null;
     const str=v=>v==null?null:String(v).trim();
     /* bo'sh katak null bo'lib qoladi: bazadagi bor narx 0 bilan almashtirilmaydi */
-    const rows=a.slice(hi+1).filter(r=>String(r[c.name]||'').trim()).map(r=>({name:String(r[c.name]).trim(),code:str(cell(r,c.code)),mfg_code:str(cell(r,c.mfg)),
-      name_en:str(cell(r,c.en)),name_tr:str(cell(r,c.tr)),grp:str(cell(r,c.grp)),weight_g:cell(r,c.w)==null?null:num(cell(r,c.w)),
-      price_uzs:cell(r,c.price)==null?null:num(cell(r,c.price)),cost_usd:cell(r,c.cost)==null||!(num(cell(r,c.cost))>0)?null:num(cell(r,c.cost)),
-      price_eur_cur:cell(r,c.eurc)==null?null:num(cell(r,c.eurc)),price_eur_new:cell(r,c.eurn)==null?null:num(cell(r,c.eurn)),price_usd:cell(r,c.usd)==null?null:num(cell(r,c.usd))}));
+    const rows=a.slice(hi+1).filter(r=>String(r[c.name]||'').trim()).map(r=>({name:String(r[c.name]).trim(),code:codeFromCell(cell(r,c.code)),mfg_code:codeFromCell(cell(r,c.mfg)),
+      name_en:str(cell(r,c.en)),name_tr:str(cell(r,c.tr)),grp:grpFromCell(cell(r,c.grp)),weight_g:(Number.isFinite(num(cell(r,c.w)))&&cell(r,c.w)!=null?Math.round(num(cell(r,c.w))*1e4)/1e4:null),
+      price_uzs:cell(r,c.price)==null||!Number.isFinite(num(cell(r,c.price)))?null:Math.round(num(cell(r,c.price))),cost_usd:cell(r,c.cost)==null||!(num(cell(r,c.cost))>0)?null:num(cell(r,c.cost)),
+      price_eur_cur:(Number.isFinite(num(cell(r,c.eurc)))&&cell(r,c.eurc)!=null?Math.round(num(cell(r,c.eurc))*1e4)/1e4:null),price_eur_new:(Number.isFinite(num(cell(r,c.eurn)))&&cell(r,c.eurn)!=null?Math.round(num(cell(r,c.eurn))*1e4)/1e4:null),price_usd:(Number.isFinite(num(cell(r,c.usd)))&&cell(r,c.usd)!=null?Math.round(num(cell(r,c.usd))*1e4)/1e4:null)}));
     ov._rows=rows;ov.querySelector('#i_prev').innerHTML=`Найдено: <b>${rows.length}</b> запчастей${c.price<0?' <span class="red">(столбец цены не найден — цены не изменятся)</span>':''}. Например: ${rows.slice(0,3).map(r=>esc(r.name)+' — '+(r.price_uzs==null?'без цены':som(r.price_uzs)+' сум')).join('; ')}`};
 }
 
@@ -2682,7 +2783,7 @@ const GUIDE_HTML=`
 <p><b>Склад Б/У</b> — что делать с вернувшимися запчастями:</p>
 <ul><li>как новая → «Восстановить» (на основной склад);</li><li>неполная → «Продать со скидкой 30 / 50%»;</li><li>мусор → «Утилизировать».</li></ul>
 <h3>Поставщики и настройки</h3>
-<ul><li><b>Поставщики:</b> «+ Поставщик», «+ Модель (котла)» — строками, как в таблице; ✎ — изменить.</li><li><b>Курс валют:</b> обновляется сам каждый день. Можно вписать свой на сегодня.</li><li><b>Запас на складе:</b> на сколько месяцев считать «Нужно заказать» (сейчас 3).</li><li><b>Карго:</b> цена за 1 кг для Турции и Китая.</li><li><b>Аккаунты:</b> «+ Добавить аккаунт» → имя, логин, пароль, роль.</li><li><b>История:</b> кто, когда и что сделал.</li></ul>
+<ul><li><b>Поставщики:</b> «+ Поставщик», «+ Модель (котла)» — строками, как в таблице; ✎ — изменить.</li><li><b>Курс валют:</b> обновляется сам каждый день. Можно вписать свой на сегодня.</li><li><b>Запас на складе:</b> на сколько месяцев считать «Нужно заказать» (сейчас 3).</li><li><b>Карго:</b> цена за 1 кг для Турции и Китая.</li><li><b>Аккаунты:</b> «+ Добавить аккаунт» → имя, логин, пароль, роль.</li><li><b>История:</b> кто, когда и что сделал.</li><li><b>Данные: загрузка из Excel</b> — для каждого раздела своя кнопка «Импорт Excel». Загружать базу с нуля по порядку: 1) поставщики и модели, 2) запчасти (в выбранную модель), 3) клиенты, потом заказы, продажи, оплаты, гарантия.</li><li><b>Очистить данные</b> (администратор): «Удалить все операции» — продажи, оплаты, заказы, акты и история, справочники остаются; «Удалить всё» — программа становится пустой (кроме аккаунтов и настроек). Перед удалением скачайте копию в Excel; подтверждение — слово УДАЛИТЬ.</li></ul>
 <table class="gtab"><thead><tr><th>Роль</th><th>Что может</th></tr></thead><tbody><tr><td>Сотрудник</td><td>Продажи, оплаты, приход, клиенты</td></tr><tr><td>Руководитель</td><td>+ удаление ошибочных записей</td></tr><tr><td>Администратор</td><td>Всё, включая аккаунты</td></tr></tbody></table>
 <h3>Помощник «Спросить»</h3>
 <p>Кнопка «Спросить» вверху экрана. Помощник отвечает на вопросы о работе и о данных, а ещё может подготовить запись: продажу, оплату, заказ, «В пути» / «Получено», нового клиента, цену запчасти, остаток, гарантийный акт.</p>
@@ -2782,6 +2883,7 @@ R.set=async m=>{
    ${grid([{t:'Имя',f:u=>esc(u.full_name)+`<small class="mo">${roleName(u.role)}${u.active?'':' · заблокирован'}</small>`},{t:'Логин',hm:1,f:u=>esc(u.login)},{t:'Роль',hm:1,f:u=>`<span class="tag ${u.role==='admin'?'t-g':u.role==='rukovoditel'?'t-b':'t-n'}">${roleName(u.role)}</span>`},{t:'Статус',hm:1,f:u=>u.active?'Активен':'<span class="red">Заблокирован</span>'},
      {t:'',f:u=>`<button class="btn sm" data-ed="${u.id}">Изменить</button> `+(u.id===S.me.id?'<span class="mut">вы</span>':`<button class="btn sm" data-ac="${u.id}">${u.active?'Заблокировать':'Разблокировать'}</button> <button class="btn sm dan" data-du="${u.id}" aria-label="Удалить" title="Удалить">×</button>`)}],users)}</div>`:''}
 
+  ${mgr()?'<div id="dataBox"></div>':''}
   ${admin()?'<div id="aiBox"></div>':''}
   <div id="guideBox"></div>
   ${mgr()?'<div id="histBox"></div>':''}`;
@@ -2820,6 +2922,7 @@ R.set=async m=>{
     m.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>editAcc(users.find(x=>x.id===b.dataset.ed)));
     m.querySelectorAll('[data-du]').forEach(b=>b.onclick=()=>confirmDlg("Удаление аккаунта","Учётная запись будет удалена полностью. Его записи останутся.",async()=>{await fn('users',{action:'delete',user_id:b.dataset.du});toast('Аккаунт удалён');render()}));
   }
+  if($('#dataBox'))dataCard($('#dataBox'));
   if($('#aiBox'))aiCard($('#aiBox'));
   if($('#guideBox'))guideCard($('#guideBox'));
   if(mgr()&&$('#histBox'))historyCard($('#histBox'));
