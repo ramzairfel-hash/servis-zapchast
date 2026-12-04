@@ -236,6 +236,12 @@ table.xs{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
 .drop{display:flex;flex-direction:column;align-items:center;gap:6px;padding:34px 16px;border:2px dashed var(--line2);border-radius:8px;cursor:pointer;text-align:center;color:var(--ink2);background:var(--bg)}
 .drop:hover,.drop.on,.drop:focus-visible{border-color:var(--green);color:var(--green-d);background:var(--green-l);outline:none}
 .drop b{color:var(--ink)}
+.dropall{position:fixed;inset:0;z-index:9999;pointer-events:none;display:flex;align-items:center;justify-content:center;background:rgba(16,124,65,.07);border:3px dashed var(--green);border-radius:6px}
+.dropall>div{display:flex;flex-direction:column;gap:4px;align-items:center;background:var(--card,#fff);color:var(--ink);padding:16px 26px;border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.18);font-size:15px}
+.dropall>div span{color:var(--ink2);font-size:13px}
+.dropall:has(.no){background:rgba(0,0,0,.04);border-color:var(--line2)}
+.dropall[hidden]{display:none}
+
 .ocf{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px 10px}
 .ocb{margin:8px 0 6px;gap:8px;flex-wrap:wrap}
 .occ{max-height:min(54vh,560px)}
@@ -1033,10 +1039,18 @@ async function exportAll(btn){
     toast(`Готово: ${sheets.length} листов — запчасти ${S.parts.length}, клиенты ${S.clients.length}, продажи ${items.length} строк, оплаты ${pays.length}`)}
   catch(e){toast('Не удалось выгрузить: '+(e.message||e),true)}
   finally{if(btn)btn.disabled=false}}
+/* qidiruv: lotincha yozilsa ham topadi (r → р, sh → ш, x/h → х, j → ж, ts/c → ц …), ruscha/inglizcha/turkcha matnlar bitta ko'rinishga keltiriladi */
+const FOLD_C={'а':'a','б':'b','в':'v','г':'g','д':'d','е':'e','ё':'yo','ж':'j','з':'z','и':'i','й':'y','к':'k','л':'l','м':'m','н':'n','о':'o','п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f','х':'x','ц':'s','ч':'¢','ш':'§','щ':'§','ъ':'','ы':'i','ь':'','э':'e','ю':'yu','я':'ya','ş':'§','ç':'¢','ı':'i','ğ':'g','ü':'u','ö':'o','ў':'o','қ':'k','ғ':'g','ҳ':'x'};
+const FOLD_M=new Map();
+function fold(v){v=String(v??'').toLowerCase();let r=FOLD_M.get(v);if(r!==undefined)return r;
+  r=v.replace(/[а-яёşçığüöўқғҳ]/g,c=>FOLD_C[c]).replace(/[`'ʻʼ’‘]/g,'').replace(/sh/g,'§').replace(/ch/g,'¢').replace(/zh/g,'j').replace(/kh/g,'x').replace(/h/g,'x')
+    .replace(/ts/g,'s').replace(/c/g,'s').replace(/w/g,'v').replace(/q/g,'k').replace(/y/g,'i').replace(/ii+/g,'i').replace(/s§/g,'§');
+  if(FOLD_M.size>20000)FOLD_M.clear();FOLD_M.set(v,r);return r}
+function qHas(hay,q){q=String(q??'').toLowerCase().trim();if(!q)return true;hay=String(hay??'').toLowerCase();if(hay.includes(q))return true;const f=fold(q);return f.length>0&&fold(hay).includes(f)}
 const partOptions=(filterProduct)=>S.parts.filter(p=>p.active&&(!filterProduct||p.product_id==filterProduct)).map(p=>`<option value="${esc(p.name)} · ${esc(p.product||'')} · остаток ${p.qty} #${p.id}"></option>`).join('');
 const pickPart=v=>{v=String(v||'').trim();const m=v.match(/#(\d+)\s*$/);if(m)return partById(m[1]);if(!v)return null;
   const l=v.toLowerCase(),act=S.parts.filter(p=>p.active),key=p=>[p.name,p.code,p.mfg_code,p.name_en].map(x=>String(x||'').toLowerCase());
-  const ex=act.find(p=>key(p).includes(l));if(ex)return ex;const f=act.filter(p=>key(p).join(' ').includes(l));return f.length===1?f[0]:null};
+  const ex=act.find(p=>key(p).includes(l));if(ex)return ex;const f=act.filter(p=>qHas(key(p).join(' '),l));return f.length===1?f[0]:null};
 const clientOptions=sel=>S.clients.filter(c=>c.active).map(c=>`<option value="${c.id}" ${c.id==sel?'selected':''}>${esc(c.name)}${c.contact?' — '+esc(c.contact):''}</option>`).join('');
 
 /* ---------- pages ---------- */
@@ -1255,7 +1269,7 @@ R.parts=async m=>{
   <div id="pg"></div><p class="mut hint" style="font-size:12px;margin:6px 0 0">Нажмите на строку — откроется карточка запчасти. Нажмите на код — он скопируется. Цены EUR/USD, вес и цену продажи можно менять прямо в ячейке — Карго и Себест посчитаются сами.</p>`;
   let rows=[];const st={i:null,d:1};
   const norm=s=>String(s||'').toLowerCase().replace(/[^0-9a-zа-яё]/gi,'');
-  const match=(p,s)=>{if(!s)return true;const hay=[p.name,p.name_en,p.name_tr,p.code,p.mfg_code,p.grp].join(' ').toLowerCase();if(hay.includes(s))return true;const n=norm(s);return n.length>=3&&norm(hay).includes(n)};
+  const match=(p,s)=>{if(!s)return true;const hay=[p.name,p.name_en,p.name_tr,p.code,p.mfg_code,p.grp].join(' ').toLowerCase();if(hay.includes(s))return true;const n=norm(s);return n.length>=3&&norm(hay).includes(n)||qHas(hay,s)};
   const drawChips=()=>{const s=f.s.toLowerCase().trim();const base=S.parts.filter(p=>match(p,s)&&(!f.prod||p.product_id==f.prod));
     const cnt=new Map();base.forEach(p=>cnt.set(p.grp||'',(cnt.get(p.grp||'')||0)+1));const low=base.filter(p=>p.to_order>0).length;
     const way=base.filter(p=>p.on_way>0).length;
@@ -1494,7 +1508,7 @@ function sheetDlg(kind,arg){
   const move=(inp,d)=>{const L=ins(),j=L.indexOf(inp);focus(L[j+d])};
   const settle=(c,r,inp)=>{const v=String(r[c.k]??'').trim();if(!v)return;
     if(c.dd){const L=c.dd(),t=v.toLowerCase();const ex=L.find(o=>String(o.v).toLowerCase()===t||o.label.toLowerCase()===t);
-      const m=ex?[ex]:L.filter(o=>(o.label+' '+(o.key||'')).toLowerCase().includes(t)),st=m.filter(o=>o.label.toLowerCase().startsWith(t));const pick=m.length===1?m[0]:st.length===1?st[0]:null;
+      const m=ex?[ex]:L.filter(o=>qHas(o.label+' '+(o.key||''),t)),st=m.filter(o=>o.label.toLowerCase().startsWith(t));const pick=m.length===1?m[0]:st.length===1?st[0]:null;
       if(pick&&(c.strict||ex)){r[c.k]=pick.v;inp.value=showV(c,pick.v)}}
     else if(c.date){const d=sdDate(v);if(d){r[c.k]=sdDt(d);inp.value=r[c.k]}}
     else if(c.som){const x=sdNum(v);if(x!=null&&!Number.isNaN(x)){r[c.k]=som(x);inp.value=r[c.k]}}};
@@ -1543,7 +1557,7 @@ async function adjustStock(){
   const info=()=>{let n=0,pl=0,mi=0;for(const[id,val]of fact){const t=val.replace(/\s/g,'');if(!/^\d+$/.test(t))continue;const d=Number(t)-partById(id).qty;if(d){n++;d>0?pl+=d:mi-=d}}
     ov.querySelector('#a_info').textContent=n?`Изменится: ${n} ${plural(n,'позиция','позиции','позиций')}${pl?` · +${pl} шт.`:''}${mi?` · −${mi} шт.`:''}`:''};
   const draw=()=>{const s=f.s.toLowerCase().trim();let last=null,h='';
-    const rows=S.parts.filter(p=>p.active&&(!f.p||p.product_id==f.p)&&(!s||[p.name,p.name_en,p.code,p.mfg_code].join(' ').toLowerCase().includes(s)));
+    const rows=S.parts.filter(p=>p.active&&(!f.p||p.product_id==f.p)&&(!s||qHas([p.name,p.name_en,p.code,p.mfg_code].join(' '),s)));
     for(const p of rows){if((p.grp||'')!==last){last=p.grp||'';h+=`<tr class="band"><td colspan="3">${esc(gname(last))}</td></tr>`}
       h+=`<tr><td><b>${esc(p.name)}</b><div class="mut" style="font-size:12px">${esc([p.product,codeList(p.code)[0]].filter(Boolean).join(' · '))}</div></td><td class="n">${p.qty}</td><td class="n"><input data-id="${p.id}" inputmode="numeric" value="${esc(fact.get(String(p.id))??'')}" aria-label="Факт: ${esc(p.name)}"></td></tr>`}
     body.innerHTML=h||'<tr><td colspan="3" class="empty">Ничего не найдено</td></tr>'};
@@ -1713,7 +1727,7 @@ R.orders=async m=>{
     let h='',tq=0,ts=0,cnt=0,tn=0;
     for(const o of vis){const head=[`№${o.id}`,String(o.id),o.suppliers?.name,o.note,ST[o.status]].join(' ').toLowerCase();
       let items=o.order_items.map(i=>({...i,p:partById(i.part_id)}));
-      if(s&&!head.includes(s)){items=items.filter(i=>[i.p?.name,i.p?.name_en,i.p?.name_tr,i.p?.code,i.p?.mfg_code].join(' ').toLowerCase().includes(s));if(!items.length)continue}
+      if(s&&!qHas(head,s)){items=items.filter(i=>qHas([i.p?.name,i.p?.name_en,i.p?.name_tr,i.p?.code,i.p?.mfg_code].join(' '),s));if(!items.length)continue}
       items.sort((a,b)=>gsort(a.p?.grp,b.p?.grp)||String(a.p?.name||'').localeCompare(String(b.p?.name||''),'ru'));
       const q=o.order_items.reduce((a,i)=>a+i.qty,0),sm=o.order_items.reduce((a,i)=>a+i.qty*(Number(i.cost_usd)||0),0);tq+=q;ts+=sm;cnt++;tn+=noCostN(o.order_items);
       const on=!f.closed.has(o.id);
@@ -1739,8 +1753,6 @@ R.orders=async m=>{
     await writeXlsx(`Заказы_${today()}.xlsx`,[{name:'Заказы',head:['№','Дата','Поставщик','Статус','Штук','Сумма $','Получено','Примечание'],rows:orders.map(o=>[o.id,o.order_date,o.suppliers?.name||'',ST[o.status]||'',o.order_items.reduce((a,i)=>a+i.qty,0),sum(o),o.arrive_date||'',o.note||''])},
       {name:'Состав заказов',head:['№ заказа','Дата','Поставщик','Статус','Manufacturing Code','Part Code','Tanımlama','Description','Модель','Группа','Наименование','Остаток','В пути','Заказано','Себест. $','Сумма $'],rows:lines}])}
     catch(e){toast('Не удалось выгрузить: '+(e.message||e),true)}finally{busy(-1)}};
-  /* Excel faylini sahifaning istalgan joyiga sudrab tashlash ham mumkin */
-  m.ondragover=e=>{if([...(e.dataTransfer?.types||[])].includes('Files'))e.preventDefault()};m.ondrop=e=>{const fl=e.dataTransfer?.files?.[0];if(!fl)return;e.preventDefault();orderFromFile(fl)};
 };
 /* ===== Excel uslubidagi kiritish jadvali: zakaz va sotuv/garantiya qatorlari =====
    Ustunlar A, B, C… va qator raqamlari — xuddi Excel'dagidek. Katakka yoziladi, Enter va strelkalar bilan yuriladi.
@@ -1758,7 +1770,7 @@ function findPart(t){t=String(t??'').trim();if(!t)return{};
   return pick(S.parts.filter(p=>codes(p).some(c=>c.toLowerCase()===l)))
    ||(n.length>=4?pick(S.parts.filter(p=>codes(p).some(c=>normCode(c)===n))):null)
    ||pick(S.parts.filter(p=>[p.name,p.name_en,p.name_tr].some(x=>String(x||'').trim().toLowerCase().replace(/\s+/g,' ')===l)))
-   ||(l.length>=3?pick(S.parts.filter(p=>[p.name,p.name_en,p.name_tr,p.code,p.mfg_code].join(' ').toLowerCase().includes(l))):null)
+   ||(l.length>=3?pick(S.parts.filter(p=>qHas([p.name,p.name_en,p.name_tr,p.code,p.mfg_code].join(' '),l))):null)
    ||{}}
 /* Excel faylidan qatorlar: sarlavhadan «Код»/«Наименование» va «Кол-во» ustunlari topiladi */
 async function readXlsxLines(file,{valRe,valNot,qtyRe}={}){
@@ -1915,6 +1927,47 @@ function sheetLines(host,{mode='order',kind,fileName,extra=[],partsFor,bu,noIO}=
 const supParts=sid=>{const prods=S.products.filter(p=>p.supplier_id==sid).map(p=>p.id);return S.parts.filter(p=>prods.includes(p.product_id)||!p.product_id)};
 const supOfPart=p=>S.products.find(x=>x.id===p?.product_id)?.supplier_id??null;
 /* preset: [{part_id,qty,cost_usd}] — dashborddagi «Подготовить заказ» yoki Excel faylidan; order — ochiq zakazni o'zgartirish */
+
+/* ---------- Excel faylni sudrab tashlash: istalgan sahifa va istalgan import oynasiga ----------
+   ochiq oynada fayl maydoni bo'lsa — shunga; bo'lmasa sahifaning o'z importiga; Настройки'da — qaysi qatorga tashlansa, o'shanga */
+async function actsFromFile(fl){try{busy(1);await importActs(fl)}catch(e){if(!e.shown)toast('Не удалось прочитать файл: '+(e.message||e),true)}finally{busy(-1)}}
+const DROP_PAGE={
+  parts:{t:'Запчасти',ok:()=>!!$('#impP'),go:()=>importParts()},
+  orders:{t:'Заказы — новый заказ из файла',ok:()=>!!$('#impO'),go:f=>orderFromFile(f)},
+  sales:{t:'Продажи — продажа из файла',ok:()=>!!$('#impS'),go:f=>newSale('pullik',null,f)},
+  warr:{t:'Гарантия — акты из файла',ok:()=>!!$('#wImp'),go:f=>actsFromFile(f)},
+  clients:{t:'Клиенты',ok:mgr,go:()=>importClients()},
+  pays:{t:'Оплаты',ok:mgr,go:()=>importPays()},
+  sup:{t:'Поставщики и модели',ok:mgr,go:()=>importSuppliers()}};
+const DROP_SET={dImS:'sup',dImP:'parts',dImC:'clients',dImO:'orders',dImSa:'sales',dImY:'pays',dImW:'warr'};
+const fileIn=ov=>ov&&[...ov.querySelectorAll('input[type=file]')].find(x=>!x.disabled);
+function putFile(inp,file){try{const dt=new DataTransfer();dt.items.add(file);inp.files=dt.files}catch(_){toast('Этот браузер не принимает перетаскивание — нажмите «Импорт Excel»',true);return}
+  inp.dispatchEvent(new Event('change',{bubbles:true}))}
+const topOv=()=>[...document.querySelectorAll('.ov')].pop()||null;
+/* qayerga tushishini aniqlash: {t:matn, run:file=>…} yoki {no:sabab} */
+function dropTarget(el){if(!S.me)return{no:''};
+  const ov=topOv();if(ov){const inp=fileIn(ov);return inp?{t:(ov.querySelector('header')?.firstChild?.textContent||'это окно').trim(),run:f=>putFile(inp,f)}:{no:'Сначала закройте открытое окно'}}
+  let k=S.page;
+  if(k==='set'){const r=el?.closest?.('.drow');const id=r?.querySelector('button')?.id;k=DROP_SET[id];if(!k)return{no:mgr()?'Перетащите файл на нужную строку в «Данные: загрузка из Excel»':'Здесь нет импорта из Excel'}}
+  const d=DROP_PAGE[k];if(!d||!(k===S.page?d.ok():mgr()))return{no:'Здесь нет импорта из Excel'};
+  if(k==='parts'&&!S.products.length)return{no:'Сначала загрузите поставщиков и модели'};
+  return{t:d.t,run:f=>{const n=document.querySelectorAll('.ov').length;Promise.resolve(d.go(f)).catch(e=>toast(errText(e),true));
+    /* oyna ochilsa — faylni darhol uning fayl maydoniga qo'yamiz */
+    setTimeout(()=>{const ov=topOv();if(ov&&document.querySelectorAll('.ov').length>n){const inp=fileIn(ov);if(inp&&!inp.files?.length)putFile(inp,f)}},0)}}}
+(()=>{let hint=null,tm=0;const isF=e=>[...(e.dataTransfer?.types||[])].includes('Files');
+  const hide=()=>{clearTimeout(tm);if(hint)hint.hidden=true};
+  addEventListener('dragover',e=>{if(!isF(e))return;e.preventDefault();const d=dropTarget(e.target);e.dataTransfer.dropEffect=d.run?'copy':'none';
+    if(!hint){hint=document.createElement('div');hint.className='dropall';document.body.append(hint)}
+    hint.innerHTML=d.run?`<div><b>Отпустите файл Excel</b><span>Импорт: ${esc(d.t)}</span></div>`:`<div class="no"><b>Сюда нельзя</b><span>${esc(d.no||'')}</span></div>`;hint.hidden=!(d.run||d.no);
+    clearTimeout(tm);tm=setTimeout(hide,400)});
+  addEventListener('dragleave',e=>{if(!e.relatedTarget)tm=setTimeout(hide,60)});
+  addEventListener('drop',e=>{if(!isF(e))return;hide();if(e.defaultPrevented)return;e.preventDefault();
+    const fl=e.dataTransfer.files?.[0];if(!fl)return;if(!/\.(xlsx|xls|xlsm|csv)$/i.test(fl.name)){toast('Нужен файл Excel (.xlsx, .xls или .csv)',true);return}
+    const d=dropTarget(e.target);if(!d.run){if(d.no)toast(d.no,true);return}d.run(fl)})})();
+/* katalogdagi yashil guruh qatorlarini birdan yopish/ochish tugmasi */
+function bandTg(b,rows,open,forced){if(!b)return;const vg=[...new Set(rows.map(p=>p.grp||''))];const all=vg.length>0&&vg.every(g=>open.has(g));
+  b.textContent=all||forced?'▾ Свернуть все группы':'▸ Развернуть все группы';b.disabled=forced||!vg.length;b.title=forced?'При поиске и «Только выбранные» все группы открыты':''}
+function bandTgClick(rows,open){const vg=[...new Set(rows.map(p=>p.grp||''))];if(vg.every(g=>open.has(g)))vg.forEach(g=>open.delete(g));else vg.forEach(g=>open.add(g))}
 function orderCatalog({supId,preset,order,missing,after}={}){
   const edit=!!order;
   const qty=new Map(),cost=new Map();
@@ -1932,7 +1985,7 @@ function orderCatalog({supId,preset,order,missing,after}={}){
     <label class="f ocs">Поиск<input type="search" id="c_s" placeholder="Название или код"></label>
     <label class="f">Дата заказа<input id="c_d" type="date" value="${edit?order.order_date:today()}"></label>
     <label class="f ocs">Примечание<input id="c_n" value="${edit?esc(order.note||''):''}"></label></div>
-   <div class="row ocb"><label class="row" style="gap:6px"><input type="checkbox" id="c_only" style="min-height:0"> Только выбранные</label>
+   <div class="row ocb"><button type="button" class="btn sm" id="c_tg">▾ Свернуть все группы</button><label class="row" style="gap:6px"><input type="checkbox" id="c_only" style="min-height:0"> Только выбранные</label>
     <button type="button" class="btn sm" id="c_rec" title="Вписать рекомендуемое количество (запас на ${S.parts[0]?.stock_months||3} мес.) там, где пусто">Заполнить рекомендуемым</button>
     <button type="button" class="btn sm" id="c_clr">Очистить выбор</button><button type="button" class="btn sm" id="c_exp" title="Каталог с вписанным количеством — можно дополнить в Excel и загрузить обратно">Экспорт Excel</button><span class="sp"></span><span class="mut" style="font-size:12px">Впишите количество у нужных запчастей · Enter — вниз</span></div>
    <div class="gridwrap occ"><table class="grid pt oc"><thead><tr><th class="rn"></th><th class="ocd">Part Code</th><th>Наименование</th><th class="hm">Модель</th><th class="n hm">Остаток</th><th class="n hm">В пути</th><th class="n" title="Рекомендуется заказать">Реком.</th><th class="n">Кол-во</th><th class="n hm">Себест. $</th><th class="n hm">Сумма $</th></tr></thead><tbody id="c_b"></tbody></table></div>
@@ -1953,7 +2006,7 @@ function orderCatalog({supId,preset,order,missing,after}={}){
   const body=ov.querySelector('#c_b');const open=new Set(groups);
   const list=()=>{const s=f.s.toLowerCase().trim();
     return S.parts.filter(p=>(p.active||qty.has(p.id))&&(!f.sup||String(supOfPart(p))===f.sup||(!p.product_id&&!edit)||(edit&&qty.has(p.id)))&&(!f.grp||(p.grp||'')===f.grp)&&(!f.only||qty.get(p.id)>0)
-      &&(!s||[p.name,p.name_en,p.name_tr,p.code,p.mfg_code].join(' ').toLowerCase().includes(s))).sort((a,b)=>gsort(a.grp,b.grp)||String(a.name).localeCompare(String(b.name),'ru'))};
+      &&(!s||qHas([p.name,p.name_en,p.name_tr,p.code,p.mfg_code].join(' '),s))).sort((a,b)=>gsort(a.grp,b.grp)||String(a.name).localeCompare(String(b.name),'ru'))};
   const sumRow=p=>{const qn=qty.get(p.id)||0,c=costOf(p);return qn&&c!=null?usd(qn*c):''};
   const rowHtml=p=>{const qn=qty.get(p.id)||'';return`<tr data-id="${p.id}" class="${qn?'sel':''}"><td class="rn"></td><td class="ocd">${esc(codeList(p.code)[0]||codeList(p.mfg_code)[0]||'')}</td>
      <td class="nm"><b>${esc(p.name)}</b><small class="mo">${esc(codeList(p.code)[0]||'')} · остаток ${p.qty}${p.on_way?` · в пути ${p.on_way}`:''}</small></td><td class="hm">${esc(p.product||'')}</td>
@@ -1967,7 +2020,7 @@ function orderCatalog({supId,preset,order,missing,after}={}){
     const flush=()=>{if(last===null)return;const on=open.has(last)||!!f.s||f.only;const sel=buf.filter(p=>qty.get(p.id)>0).length;
       h+=`<tr class="band" data-g="${esc(last)}"><td class="rn">${on?'▾':'▸'}</td><td colspan="9">${esc(grpName(last))} · ${buf.length} ${plural(buf.length,'позиция','позиции','позиций')}${sel?` · выбрано ${sel}`:''}</td></tr>`;if(on)h+=buf.map(rowHtml).join('')};
     for(const p of rows){const g=p.grp||'';if(g!==last){flush();last=g;buf=[]}buf.push(p)}flush();
-    body.innerHTML=h||`<tr><td colspan="10" class="empty">${f.only?'Пока ничего не выбрано':'Ничего не найдено'}</td></tr>`;summary()};
+    body.innerHTML=h||`<tr><td colspan="10" class="empty">${f.only?'Пока ничего не выбрано':'Ничего не найдено'}</td></tr>`;summary();bandTg(ov.querySelector('#c_tg'),rows,open,!!f.s.trim()||f.only)};
   const setQty=(tr,v)=>{const id=Number(tr.dataset.id),t=String(v??'').replace(/\s/g,'');const n=t===''?0:Math.round(num(t));
     if(n>0)qty.set(id,n);else qty.delete(id);tr.classList.toggle('sel',n>0);tr.querySelector('.osum').textContent=sumRow(partById(id));summary()};
   body.addEventListener('input',e=>{const tr=e.target.closest('tr[data-id]');if(!tr)return;
@@ -1985,6 +2038,7 @@ function orderCatalog({supId,preset,order,missing,after}={}){
     const b=e.target.closest('tr.band');if(b&&!f.s&&!f.only){const g=b.dataset.g;open.has(g)?open.delete(g):open.add(g);draw()}});
   ov.querySelector('#c_sup').onchange=e=>{f.sup=e.target.value;draw()};ov.querySelector('#c_grp').onchange=e=>{f.grp=e.target.value;draw()};
   ov.querySelector('#c_s').oninput=e=>{f.s=e.target.value;draw()};ov.querySelector('#c_only').onchange=e=>{f.only=e.target.checked;draw()};
+  ov.querySelector('#c_tg').onclick=()=>{bandTgClick(list(),open);draw()};
   ov.querySelector('#c_rec').onclick=()=>{let n=0;for(const p of list())if(p.to_order>0&&!(qty.get(p.id)>0)){qty.set(p.id,p.to_order);n++}draw();toast(n?`Вписано рекомендуемое количество: ${n} ${plural(n,'позиция','позиции','позиций')}`:'Рекомендуемых к заказу запчастей здесь нет')};
   ov.querySelector('#c_exp').onclick=()=>exportOrderBlank(list(),qty,costOf);
   ov.querySelector('#c_clr').onclick=()=>{if(!qty.size)return;confirmDlg('Очистить выбор','Убрать количество у всех запчастей?',async()=>{qty.clear();draw()},'Да, очистить')};
@@ -2076,7 +2130,7 @@ R.sales=async m=>{
   m.innerHTML=`<h1>Продажи</h1><div class="cmd"><button class="btn pri" id="newS">+ Продажа</button><button class="btn" id="impS" title="Продажа из файла Excel: столбцы «Part Code» (или «Наименование») и «Кол-во», можно «Цена»">Импорт Excel</button><input type="file" id="impSf" accept=".xlsx,.xls,.csv" hidden><button class="btn" id="expS">Экспорт Excel</button><span class="sp"></span>
    <input type="search" id="fs" placeholder="Поиск"><select id="fk"><option value="">Все</option><option value="new">Новые</option><option value="bu">Б/У со скидкой</option></select><select id="fc"><option value="">Все клиенты</option>${clientOptions()}</select></div><div id="sg"></div>`;
   let rows=[];const st={i:null,d:1};
-  const draw=()=>{const s=f.s.toLowerCase();rows=applySort(sales.filter(x=>(!f.k||(f.k==='bu')===!!x.bu_disc)&&(!f.c||x.client_id==f.c)&&(!s||all.map(c=>c.v?String(c.v(x)):'').join(' ').toLowerCase().includes(s))),cols,st);
+  const draw=()=>{const s=f.s.toLowerCase();rows=applySort(sales.filter(x=>(!f.k||(f.k==='bu')===!!x.bu_disc)&&(!f.c||x.client_id==f.c)&&(!s||qHas(all.map(c=>c.v?String(c.v(x)):'').join(' '),s))),cols,st);
     $('#sg').innerHTML=grid(cols,rows,{rowAttr:x=>`class="click" data-s="${x.id}"`,foot:['Итого: '+rows.length,'','','',som(rows.reduce((a,x)=>a+Number(x.total_uzs),0)),''],empty:'Продаж пока нет'});
     $('#sg').querySelectorAll('[data-s]').forEach(tr=>tr.onclick=()=>openSale(sales.find(x=>x.id==tr.dataset.s)))};
   attachSort($('#sg'),cols,st,draw);
@@ -2105,7 +2159,7 @@ function newSale(kind,clientId,file){
     ${S.products.length>1?`<label class="f">Модель<select id="s_pr"><option value="">Все модели</option>${S.products.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label>`:''}
     <label class="f">Группа<select id="s_g"><option value="">Все группы</option>${groups.map(g=>`<option value="${esc(g)}">${esc(grpName(g))}</option>`).join('')}</select></label>
     <label class="f ocs">Поиск<input type="search" id="s_s" placeholder="Название или код"></label></div>
-   <div class="row ocb"><label class="row" style="gap:6px"><input type="checkbox" id="s_only" style="min-height:0"> Только выбранные</label>
+   <div class="row ocb"><button type="button" class="btn sm" id="s_tg">▾ Свернуть все группы</button><label class="row" style="gap:6px"><input type="checkbox" id="s_only" style="min-height:0"> Только выбранные</label>
     <button type="button" class="btn sm" id="s_clr">Очистить выбор</button><span class="sp"></span><span class="mut" style="font-size:12px">Впишите количество у нужных запчастей · Enter — вниз</span></div>
    <div class="gridwrap occ"><table class="grid pt oc"><thead><tr><th class="rn"></th><th class="ocd">Part Code</th><th>Наименование</th><th class="hm">Модель</th><th class="n" id="s_sth">Остаток</th><th class="n">Кол-во</th><th class="n">Цена, сум</th><th class="n hm">Сумма, сум</th></tr></thead><tbody id="s_b"></tbody></table></div>
    <div class="xfoot" id="s_sum"></div><p class="mut" id="s_h" style="font-size:12px;margin:6px 0 0"></p>`,
@@ -2123,7 +2177,7 @@ function newSale(kind,clientId,file){
   const body=ov.querySelector('#s_b'),seg=ov.querySelector('#s_k');const open=new Set(groups);
   const list=()=>{const s=f.s.toLowerCase().trim();
     return S.parts.filter(p=>(qty.has(p.id)||(p.active&&(!disc()||p.bu_qty>0)))&&(!f.prod||String(p.product_id)===f.prod)&&(!f.grp||(p.grp||'')===f.grp)&&(!f.only||qty.get(p.id)>0)
-      &&(!s||[p.name,p.name_en,p.name_tr,p.code,p.mfg_code].join(' ').toLowerCase().includes(s))).sort((a,b)=>gsort(a.grp,b.grp)||String(a.name).localeCompare(String(b.name),'ru'))};
+      &&(!s||qHas([p.name,p.name_en,p.name_tr,p.code,p.mfg_code].join(' '),s))).sort((a,b)=>gsort(a.grp,b.grp)||String(a.name).localeCompare(String(b.name),'ru'))};
   const sumRow=p=>{const qn=qty.get(p.id)||0;return qn?som(qn*(Number(priceOf(p))||0)):''};
   const warnQ=p=>{const qn=qty.get(p.id)||0;return qn>stq(p)};
   const rowHtml=p=>{const qn=qty.get(p.id)||'';return`<tr data-id="${p.id}" class="${qn?'sel':''}"><td class="rn"></td><td class="ocd">${esc(codeList(p.code)[0]||codeList(p.mfg_code)[0]||'')}</td>
@@ -2138,7 +2192,7 @@ function newSale(kind,clientId,file){
     const flush=()=>{if(last===null)return;const on=open.has(last)||!!f.s||f.only;const sel=buf.filter(p=>qty.get(p.id)>0).length;
       h+=`<tr class="band" data-g="${esc(last)}"><td class="rn">${on?'▾':'▸'}</td><td colspan="7">${esc(grpName(last))} · ${buf.length} ${plural(buf.length,'позиция','позиции','позиций')}${sel?` · выбрано ${sel}`:''}</td></tr>`;if(on)h+=buf.map(rowHtml).join('')};
     for(const p of rows){const g=p.grp||'';if(g!==last){flush();last=g;buf=[]}buf.push(p)}flush();
-    body.innerHTML=h||`<tr><td colspan="8" class="empty">${f.only?'Пока ничего не выбрано':disc()?'На складе Б/У ничего не найдено':'Ничего не найдено'}</td></tr>`;summary()};
+    body.innerHTML=h||`<tr><td colspan="8" class="empty">${f.only?'Пока ничего не выбрано':disc()?'На складе Б/У ничего не найдено':'Ничего не найдено'}</td></tr>`;summary();bandTg(ov.querySelector('#s_tg'),rows,open,!!f.s.trim()||f.only)};
   const updRow=tr=>{const p=partById(Number(tr.dataset.id));tr.classList.toggle('sel',(qty.get(p.id)||0)>0);tr.querySelector('.osum').textContent=sumRow(p);tr.querySelector('.sst').classList.toggle('red',(qty.get(p.id)||0)>0&&warnQ(p));summary()};
   const setQty=(tr,v)=>{const id=Number(tr.dataset.id),t=String(v??'').replace(/\s/g,'');const n=t===''?0:Math.round(num(t));if(n>0)qty.set(id,n);else qty.delete(id);ov._zeroOk=ov._overOk=false;updRow(tr)};
   body.addEventListener('input',e=>{const tr=e.target.closest('tr[data-id]');if(!tr)return;
@@ -2156,6 +2210,7 @@ function newSale(kind,clientId,file){
   ov.querySelector('#s_pr')?.addEventListener('change',e=>{f.prod=e.target.value;draw()});ov.querySelector('#s_g').onchange=e=>{f.grp=e.target.value;draw()};
   ov.querySelector('#s_s').oninput=e=>{f.s=e.target.value;draw()};ov.querySelector('#s_only').onchange=e=>{f.only=e.target.checked;draw()};
   ov.querySelector('#s_c').addEventListener('change',summary);
+  ov.querySelector('#s_tg').onclick=()=>{bandTgClick(list(),open);draw()};
   ov.querySelector('#s_clr').onclick=()=>{if(!qty.size)return;confirmDlg('Очистить выбор','Убрать количество у всех запчастей?',async()=>{qty.clear();price.clear();draw()},'Да, очистить')};
   /* tur almashganda: yangi ↔ Б/У — tanlov tozalanadi (boshqa ombor); 30% ↔ 50% — o'zingiz yozgan narxlar saqlanadi, qolganlari qayta hisoblanadi */
   const setK=v=>{const was=disc();k=v;const d=disc();seg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));
@@ -2226,7 +2281,7 @@ R.warr=async m=>{
     const foot=()=>{const s=f=>rows.reduce((a,x)=>a+f(x),0);const o={4:s(a=>a.qty_act),5:s(a=>a.qty_new),6:s(a=>a.qty_used),8:s(a=>a.qty_act-a.qty_new),9:s(a=>a.qty_act-a.qty_used)};
       return cols.map((c,i)=>{const k=all.indexOf(c);return i===2?`Итого: ${rows.length}`:o[k]!=null?(o[k]||''):''})};
     const draw=()=>{const s=W.s.toLowerCase().trim();
-      rows=applySort(acts.filter(a=>(!W.c||a.client_id==W.c)&&(!W.open||wStatus(a)!=='Закрыто')&&(!s||[P(a.part_id).name,P(a.part_id).code,P(a.part_id).mfg_code,C(a.client_id).name,dt(a.act_date),a.kotyol,a.note].join(' ').toLowerCase().includes(s))),cols,st);
+      rows=applySort(acts.filter(a=>(!W.c||a.client_id==W.c)&&(!W.open||wStatus(a)!=='Закрыто')&&(!s||qHas([P(a.part_id).name,P(a.part_id).code,P(a.part_id).mfg_code,C(a.client_id).name,dt(a.act_date),a.kotyol,a.note].join(' '),s))),cols,st);
       $('#wg').innerHTML=grid(cols,rows,{rowAttr:a=>`data-id="${a.id}"`,foot:foot(),empty:acts.length?'Ничего не найдено':'Актов пока нет. Нажмите «+ Добавить акт» или загрузите файл Excel.'})};
     attachSort($('#wg'),cols,st,draw);
     /* katakdagi son o'zgarsa darhol saqlanadi; jadval qayta chizilmaydi (Tab/Enter bilan yurganda kursor yo'qolmaydi) */
@@ -2317,7 +2372,7 @@ function newAct(clientId){
   const body=ov.querySelector('#w_b');
   const info=()=>{let n=0,q=0;for(const[,v]of val){const t=String(v).replace(/\s/g,'');if(/^\d+$/.test(t)&&Number(t)>0){n++;q+=Number(t)}}ov.querySelector('#w_info').textContent=n?`В акте: ${n} ${plural(n,'позиция','позиции','позиций')} · ${q} шт.`:''};
   const draw=()=>{const s=f.s.toLowerCase().trim();let last=null,h='';
-    const rows=S.parts.filter(p=>p.active&&(!f.p||p.product_id==f.p)&&(!s||[p.name,p.name_en,p.code,p.mfg_code].join(' ').toLowerCase().includes(s)));
+    const rows=S.parts.filter(p=>p.active&&(!f.p||p.product_id==f.p)&&(!s||qHas([p.name,p.name_en,p.code,p.mfg_code].join(' '),s)));
     for(const p of rows){if((p.grp||'')!==last){last=p.grp||'';h+=`<tr class="band"><td colspan="3">${esc(gname(last))}</td></tr>`}
       h+=`<tr><td><b>${esc(p.name)}</b><div class="mut" style="font-size:12px">${esc([p.product,codeList(p.code)[0]].filter(Boolean).join(' · '))}</div></td><td class="n">${p.qty}</td><td class="n"><input data-id="${p.id}" inputmode="numeric" value="${esc(val.get(String(p.id))??'')}" aria-label="По акту: ${esc(p.name)}"></td></tr>`}
     body.innerHTML=h||'<tr><td colspan="3" class="empty">Ничего не найдено</td></tr>'};
@@ -2380,7 +2435,7 @@ R.clients=async m=>{
   m.innerHTML=`<h1>Клиенты</h1><div class="cmd"><button class="btn pri" id="addC">+ Новый клиент</button><button class="btn" id="expC">Экспорт Excel</button><span class="sp"></span>
    <input type="search" id="fs" placeholder="Поиск"><select id="ft"><option value="">Все</option><option value="master">Мастера</option><option value="korporatsiya">Корпорации</option></select><label class="row"><input type="checkbox" id="fd" style="min-height:0"> Только должники</label></div><div id="cg"></div>`;
   let rows=[];const st={i:null,d:1};
-  const draw=()=>{const s=f.s.toLowerCase();rows=applySort(S.clients.filter(c=>(!s||(c.name+' '+(c.contact||'')+' '+(c.phone||'')).toLowerCase().includes(s))&&(!f.t||c.type===f.t)&&(!f.d||c.debt_uzs>0||c.g1_qty>0)),cols,st);
+  const draw=()=>{const s=f.s.toLowerCase();rows=applySort(S.clients.filter(c=>(!s||qHas(c.name+' '+(c.contact||'')+' '+(c.phone||'')+' '+(c.city||''),s))&&(!f.t||c.type===f.t)&&(!f.d||c.debt_uzs>0||c.g1_qty>0)),cols,st);
     $('#cg').innerHTML=grid(cols,rows,{rowAttr:c=>`class="click" data-c="${c.id}"`,foot:['Итого: '+rows.length,'','',som(rows.reduce((a,c)=>a+Math.max(Number(c.debt_uzs),0),0)),rows.reduce((a,c)=>a+c.g1_qty,0)||'','']});
     $('#cg').querySelectorAll('[data-c]').forEach(tr=>tr.onclick=()=>openClient(tr.dataset.c))};
   attachSort($('#cg'),cols,st,draw);
@@ -2462,7 +2517,7 @@ function payCatalog(clientId){
   const body=ov.querySelector('#y_b');
   const list=()=>{const s=f.s.toLowerCase().trim();
     return S.clients.filter(c=>(c.active||amt.has(c.id))&&(!f.debt||Number(c.debt_uzs)>0)&&(!f.only||amt.get(c.id)>0)
-      &&(!s||[c.name,c.contact,c.city,c.phone].join(' ').toLowerCase().includes(s)))
+      &&(!s||qHas([c.name,c.contact,c.city,c.phone].join(' '),s)))
      .sort((a,b)=>(b.id===clientId)-(a.id===clientId)||(Number(b.debt_uzs)>0)-(Number(a.debt_uzs)>0)||Number(b.debt_uzs)-Number(a.debt_uzs)||String(a.name).localeCompare(String(b.name),'ru'))};
   const after=c=>Number(c.debt_uzs)-somOf(c.id);
   const aftTxt=c=>amt.get(c.id)>0?`${som(after(c))}${after(c)<0?' (аванс)':''}`:'';
@@ -2516,7 +2571,7 @@ R.pays=async m=>{
   m.innerHTML=`<h1>Оплаты</h1><div class="cmd"><button class="btn pri" id="newP">+ Принять оплату</button><button class="btn" id="expY">Экспорт Excel</button><span class="sp"></span>
    <input type="search" id="fs" placeholder="Поиск"><select id="fc"><option value="">Все клиенты</option>${clientOptions()}</select></div><div id="yg"></div>`;
   let rows=[];const st={i:null,d:1};
-  const draw=()=>{const s=f.s.toLowerCase().trim();rows=applySort(pays.filter(x=>(!f.c||x.client_id==f.c)&&(!s||all.map(c=>c.v?String(c.v(x)):'').join(' ').toLowerCase().includes(s))),cols,st);
+  const draw=()=>{const s=f.s.toLowerCase().trim();rows=applySort(pays.filter(x=>(!f.c||x.client_id==f.c)&&(!s||qHas(all.map(c=>c.v?String(c.v(x)):'').join(' '),s))),cols,st);
     $('#yg').innerHTML=grid(cols,rows,{foot:['Итого: '+rows.length,'',som(rows.reduce((a,p)=>a+Number(p.amount_uzs),0)),'','',''],empty:pays.length?'Ничего не найдено':'Оплат пока нет'});
     $('#yg').querySelectorAll('[data-dp]').forEach(b=>b.onclick=()=>confirmDlg("Удаление оплаты","Долг снова увеличится, клиенту уйдёт сообщение об исправлении.",async()=>{await q(sb.from('payments').delete().eq('id',b.dataset.dp));toast('Оплата удалена');await loadAll(true);render()}))};
   attachSort($('#yg'),cols,st,draw);
@@ -2783,7 +2838,7 @@ const GUIDE_HTML=`
 <p><b>Склад Б/У</b> — что делать с вернувшимися запчастями:</p>
 <ul><li>как новая → «Восстановить» (на основной склад);</li><li>неполная → «Продать со скидкой 30 / 50%»;</li><li>мусор → «Утилизировать».</li></ul>
 <h3>Поставщики и настройки</h3>
-<ul><li><b>Поставщики:</b> «+ Поставщик», «+ Модель (котла)» — строками, как в таблице; ✎ — изменить.</li><li><b>Курс валют:</b> обновляется сам каждый день. Можно вписать свой на сегодня.</li><li><b>Запас на складе:</b> на сколько месяцев считать «Нужно заказать» (сейчас 3).</li><li><b>Карго:</b> цена за 1 кг для Турции и Китая.</li><li><b>Аккаунты:</b> «+ Добавить аккаунт» → имя, логин, пароль, роль.</li><li><b>История:</b> кто, когда и что сделал.</li><li><b>Данные: загрузка из Excel</b> — для каждого раздела своя кнопка «Импорт Excel». Загружать базу с нуля по порядку: 1) поставщики и модели, 2) запчасти (в выбранную модель), 3) клиенты, потом заказы, продажи, оплаты, гарантия.</li><li><b>Очистить данные</b> (администратор): «Удалить все операции» — продажи, оплаты, заказы, акты и история, справочники остаются; «Удалить всё» — программа становится пустой (кроме аккаунтов и настроек). Перед удалением скачайте копию в Excel; подтверждение — слово УДАЛИТЬ.</li></ul>
+<ul><li><b>Поставщики:</b> «+ Поставщик», «+ Модель (котла)» — строками, как в таблице; ✎ — изменить.</li><li><b>Курс валют:</b> обновляется сам каждый день. Можно вписать свой на сегодня.</li><li><b>Запас на складе:</b> на сколько месяцев считать «Нужно заказать» (сейчас 3).</li><li><b>Карго:</b> цена за 1 кг для Турции и Китая.</li><li><b>Аккаунты:</b> «+ Добавить аккаунт» → имя, логин, пароль, роль.</li><li><b>История:</b> кто, когда и что сделал.</li><li><b>Данные: загрузка из Excel</b> — для каждого раздела своя кнопка «Импорт Excel». Файл Excel можно и просто перетащить мышкой на страницу раздела или в окно импорта. Поиск понимает и латиницу (nasos → Насос). Загружать базу с нуля по порядку: 1) поставщики и модели, 2) запчасти (в выбранную модель), 3) клиенты, потом заказы, продажи, оплаты, гарантия.</li><li><b>Очистить данные</b> (администратор): «Удалить все операции» — продажи, оплаты, заказы, акты и история, справочники остаются; «Удалить всё» — программа становится пустой (кроме аккаунтов и настроек). Перед удалением скачайте копию в Excel; подтверждение — слово УДАЛИТЬ.</li></ul>
 <table class="gtab"><thead><tr><th>Роль</th><th>Что может</th></tr></thead><tbody><tr><td>Сотрудник</td><td>Продажи, оплаты, приход, клиенты</td></tr><tr><td>Руководитель</td><td>+ удаление ошибочных записей</td></tr><tr><td>Администратор</td><td>Всё, включая аккаунты</td></tr></tbody></table>
 <h3>Помощник «Спросить»</h3>
 <p>Кнопка «Спросить» вверху экрана. Помощник отвечает на вопросы о работе и о данных, а ещё может подготовить запись: продажу, оплату, заказ, «В пути» / «Получено», нового клиента, цену запчасти, остаток, гарантийный акт.</p>
@@ -2824,7 +2879,7 @@ async function historyCard(box){
     const m=new Map();for(const e of rows){if(!m.has(e.tx))m.set(e.tx,[]);m.get(e.tx).push(e)}
     groups=[...m.values()].map(items=>{const d=hDescribe(items);const uid=items.find(x=>x.user_id)?.user_id;
       return{...d,items,at:items[0].at,user:uid?(users.find(u=>u.id===uid)?.full_name||'Аккаунт'):'Система'}});draw()};
-  const draw=()=>{const s=f.s.toLowerCase().trim();shown=groups.filter(g=>(!f.sec||g.sec===f.sec)&&(!s||(g.text+' '+g.user+' '+g.sec).toLowerCase().includes(s)));
+  const draw=()=>{const s=f.s.toLowerCase().trim();shown=groups.filter(g=>(!f.sec||g.sec===f.sec)&&(!s||qHas(g.text+' '+g.user+' '+g.sec,s)));
     const tm=a=>new Date(a).toLocaleString('ru-RU',{timeZone:'Asia/Tashkent',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
     $('#hList').innerHTML=grid([{t:'Время',f:g=>tm(g.at)+`<small class="mo tx">${esc(g.user)}</small>`},{t:'Аккаунт',hm:1,f:g=>esc(g.user)},{t:'Раздел',hm:1,f:g=>esc(g.sec)},{t:'Действие',hm:1,f:g=>H_OP[g.op]||''},{t:'Что сделано',f:g=>`<span class="hcar">▸</span> ${esc(g.text)}`}],shown,
       {rowAttr:g=>`class="click" data-h="${shown.indexOf(g)}" aria-expanded="false"`,empty:'За этот период действий нет',id:'hg'})
@@ -2945,7 +3000,7 @@ function cbxPos(){const el=CBX.el,inp=CBX.inp;if(!el||el.hidden||!inp||!inp.isCo
   if(below<Math.min(h,150)&&above>below){el.style.top='';el.style.bottom=(innerHeight-r.top+1)+'px';el.style.maxHeight=Math.min(288,above)+'px'}
   else{el.style.bottom='';el.style.top=(r.bottom+1)+'px';el.style.maxHeight=Math.max(96,Math.min(288,below))+'px'}}
 function cbxDraw(){const el=cbxBox();const q=cbxNorm(CBX.inp.value),tok=CBX.typed&&q?q.split(/\s+/):[];
-  CBX.vis=tok.length?CBX.all.filter(o=>{const k=o.k||(o.k=cbxNorm(o.label+' '+(o.sub||'')+' '+(o.key||'')));return tok.every(t=>k.includes(t))}):CBX.all;
+  CBX.vis=tok.length?CBX.all.filter(o=>{const k=o.k||(o.k=cbxNorm(o.label+' '+(o.sub||'')+' '+(o.key||'')));const kf=o.kf||(o.kf=fold(k));return tok.every(t=>k.includes(t)||kf.includes(fold(t)))}):CBX.all;
   if(!CBX.vis.length){cbxClose();return}
   if(CBX.i>=CBX.vis.length)CBX.i=CBX.vis.length-1;
   const L=CBX.vis.slice(0,300);
