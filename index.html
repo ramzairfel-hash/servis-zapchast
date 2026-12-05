@@ -248,6 +248,8 @@ table.xs{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
 #wg tr.band td b{font-weight:600}
 .wdates[hidden],.bdates[hidden]{display:none!important}
 #wg tbody tr.band:hover td{background:var(--green-l)}
+.ov.ask{z-index:1200}
+.ov.ask footer .btn.kf{outline:2px solid var(--green);outline-offset:2px}
 .etab{display:inline-flex;align-items:center;gap:6px;margin-right:6px;font-size:13px;color:var(--ink2)}
 .etab input{min-height:32px;padding:3px 6px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line2);border-radius:4px}
 
@@ -1063,6 +1065,25 @@ function fold(v){v=String(v??'').toLowerCase();let r=FOLD_M.get(v);if(r!==undefi
     .replace(/ts/g,'s').replace(/c/g,'s').replace(/w/g,'v').replace(/q/g,'k').replace(/y/g,'i').replace(/ii+/g,'i').replace(/s§/g,'§');
   if(FOLD_M.size>20000)FOLD_M.clear();FOLD_M.set(v,r);return r}
 function qHas(hay,q){q=String(q??'').toLowerCase().trim();if(!q)return true;hay=String(hay??'').toLowerCase();if(hay.includes(q))return true;const f=fold(q);return f.length>0&&fold(hay).includes(f)}
+/* jadvaldagi katak o'zgarsa — «Сохранить / Не сохранять» so'raladi.
+   Tugmalar ←/→ (↑/↓, Tab) bilan almashadi, Enter — tanlash, Esc — saqlamaslik. Keyin kursor joyiga qaytadi */
+function askSave(what,src){return new Promise(res=>{let back=document.activeElement;const ov=document.createElement('div');ov.className='ov ask';
+  ov.innerHTML=`<div class="dlg sm" role="alertdialog" aria-modal="true" aria-label="Сохранить изменение?"><header>Сохранить изменение?<span class="sp"></span></header><div class="bd"><p style="margin:0">${what}</p><p class="mut" style="font-size:12px;margin:8px 0 0">← → — выбрать, Enter — подтвердить, Esc — не сохранять</p></div><footer><button type="button" class="btn" data-n>Не сохранять</button><button type="button" class="btn pri" data-y>Сохранить</button></footer></div>`;
+  document.body.append(ov);const B=[...ov.querySelectorAll('footer button')];let cur=1;const mark=()=>{const a=document.activeElement;if(a&&a!==document.body&&!ov.contains(a))back=a;B.forEach((b,j)=>b.classList.toggle('kf',j===cur));B[cur].focus()};
+  /* katakdan katakka o'tish tugagach fokus oynaga beriladi */
+  mark();setTimeout(mark,0);setTimeout(mark,60);
+  const done=v=>{ov.remove();document.removeEventListener('keydown',kd,true);res(v);setTimeout(()=>{const t=back&&back!==document.body&&document.contains(back)?back:src&&document.contains(src)?src:null;if(t){t.focus();try{t.select()}catch(_){}}},0)};
+  const kd=e=>{
+    if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Tab'].includes(e.key)){e.preventDefault();e.stopPropagation();cur=cur?0:1;mark()}
+    else if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();done(cur===1)}
+    else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();done(false)}};
+  document.addEventListener('keydown',kd,true);B[0].onclick=()=>done(false);B[1].onclick=()=>done(true)})}
+/* jadval kataklari bo'ylab strelkalar: ↑/↓/Enter — shu ustun, ←/→ — shu qator (matn boshida/oxirida yoki hammasi belgilangan bo'lsa) */
+function cellNav(e,inp,list){const k=e.key;let d=null;
+  const all=inp.selectionStart===0&&inp.selectionEnd===String(inp.value).length;
+  if(k==='ArrowDown'||k==='Enter')d=['v',1];else if(k==='ArrowUp')d=['v',-1];
+  else if(k==='ArrowRight'&&(all||inp.selectionStart===String(inp.value).length))d=['h',1];else if(k==='ArrowLeft'&&(all||inp.selectionEnd===0))d=['h',-1];
+  if(!d)return false;e.preventDefault();const L=list(d[0]),n=L[L.indexOf(inp)+d[1]];if(n){n.focus();try{n.select()}catch(_){}}else if(k==='Enter')inp.blur();return true}
 const partOptions=(filterProduct)=>S.parts.filter(p=>p.active&&(!filterProduct||p.product_id==filterProduct)).map(p=>`<option value="${esc(p.name)} · ${esc(p.product||'')} · остаток ${p.qty} #${p.id}"></option>`).join('');
 const pickPart=v=>{v=String(v||'').trim();const m=v.match(/#(\d+)\s*$/);if(m)return partById(m[1]);if(!v)return null;
   const l=v.toLowerCase(),act=S.parts.filter(p=>p.active),key=p=>[p.name,p.code,p.mfg_code,p.name_en].map(x=>String(x||'').toLowerCase());
@@ -1321,11 +1342,15 @@ R.parts=async m=>{
     const b=e.target.closest('tr.band');if(b){const g=b.dataset.band;if(f.grp||f.low||f.way)return;f.open.has(g)?f.open.delete(g):f.open.add(g);draw();return}
     const tr=e.target.closest('tr[data-id]');if(tr)openPart(partById(tr.dataset.id))});
   const bind=()=>{$('#pg').querySelectorAll('td.ed input').forEach(inp=>{
-      inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();inp.blur()}});
+      inp.addEventListener('focus',()=>{inp._jf=true;setTimeout(()=>{if(document.activeElement===inp)try{inp.select()}catch(_){}},0)});
+      inp.addEventListener('mouseup',e=>{if(inp._jf){inp._jf=false;if(inp.selectionStart===inp.selectionEnd)e.preventDefault()}});
+      inp.addEventListener('keydown',e=>cellNav(e,inp,dir=>dir==='v'?[...$('#pg').querySelectorAll(`tr:not([hidden]) td.ed input[data-k="${inp.dataset.k}"]`)]:[...inp.closest('tr').querySelectorAll('td.ed input')]));
       inp.addEventListener('change',async()=>{const p=partById(inp.dataset.id);const k=inp.dataset.k;let v=inp.value.trim()===''?null:num(inp.value);if(k==='price_uzs')v=Math.round(v||0);
         /* xato qiymat yoki saqlanmay qolsa — katakka eski qiymat qaytadi */
         const back=()=>{inp.value=k==='price_uzs'?som(p[k]):(p[k]??'')};
         if(v!=null&&(v<0||(inp.value.trim()!==''&&!/\d/.test(inp.value)))){back();toast('Введите число не меньше 0',true);return}
+        const fv=x=>x==null||x===''?'—':k==='price_uzs'?som(x)+' сум':String(x).replace('.',',');if((p[k]??null)===v)return back();
+        if(!await askSave(`${esc(H_F[k]||k)} · ${esc(p.name)}: <b>${fv(p[k])}</b> → <b>${fv(v)}</b>`,inp))return back();
         try{await q(sb.from('parts').update({[k]:v}).eq('id',p.id))}catch(e){back();return}
         p[k]=v;if(k==='price_uzs')inp.value=som(v);
         /* narx yoki vazn o'zgarsa — USD, Карго, Себест bazadan qayta olinadi va faqat shu qatorda yangilanadi */
@@ -2339,15 +2364,16 @@ R.warr=async m=>{
       if(n.qty_new>n.qty_act)return back(`Выдано новых (${n.qty_new}) не может быть больше, чем по акту (${n.qty_act}). Сначала исправьте «По акту».`);
       if(n.qty_used>n.qty_act)return back(`Возвращено б/у (${n.qty_used}) не может быть больше, чем по акту (${n.qty_act}). Сначала исправьте «По акту».`);
       if(k==='qty_new'&&v>a.qty_new&&v-a.qty_new>(P(a.part_id).qty??0)&&i.dataset.ok!==t){i.dataset.ok=t;i.value=a[k];return toast(`На складе недостаточно: ${P(a.part_id).name} (остаток ${P(a.part_id).qty??0}). Чтобы всё равно выдать, введите ${v} ещё раз.`,true)}
+      if(!await askSave(`${LAB[k]} · ${esc(cFullId(a.client_id))} · ${esc(P(a.part_id).name||'')}: <b>${a[k]}</b> → <b>${v}</b>`,i)){delete i.dataset.ok;return back()}
       try{await q(sb.from('warranty_acts').update({[k]:v}).eq('id',a.id))}catch(_){return back()}
       const was=a[k];a[k]=v;i.value=v;delete i.dataset.ok;S.fresh=true;
       const tr=i.closest('tr');tr.querySelector('[data-st]').textContent=wStatus(a);tr.querySelector('[data-st2]').textContent=wStatus(a);tr.querySelector('[data-d1]').textContent=a.qty_act-a.qty_new||'';tr.querySelector('[data-d2]').textContent=a.qty_act-a.qty_used||'';
       const ft=$('#wg').querySelectorAll('tfoot td');foot().forEach((x,j)=>{if(ft[j+1])ft[j+1].textContent=x});kp();
       if(k==='qty_new'){const p=partById(a.part_id);if(p)p.qty-=v-was}if(k==='qty_used'){const p=partById(a.part_id);if(p)p.bu_qty=(p.bu_qty||0)+v-was}
       toast(`${LAB[k]}: ${was} → ${v}${k!=='qty_act'&&tgOn(C(a.client_id))?' · мастеру отправлено сообщение в Telegram':''}`)});
-    $('#wg').addEventListener('keydown',e=>{const i=e.target.closest('input[data-a]');if(!i)return;const d=e.key==='Enter'||e.key==='ArrowDown'?1:e.key==='ArrowUp'?-1:0;if(!d)return;e.preventDefault();
-      const a=[...$('#wg').querySelectorAll(`input[data-k="${i.dataset.k}"]`)].filter(x=>!x.closest('tr').hidden),n=a[a.indexOf(i)+d];if(n){n.focus();n.select()}else i.blur()});
-    $('#wg').addEventListener('focusin',e=>{const i=e.target.closest('input[data-a]');if(i)setTimeout(()=>{try{i.select()}catch(_){}},0)});
+    $('#wg').addEventListener('keydown',e=>{const i=e.target.closest('input[data-a]');if(!i)return;
+      cellNav(e,i,dir=>dir==='v'?[...$('#wg').querySelectorAll(`input[data-k="${i.dataset.k}"]`)].filter(x=>!x.closest('tr').hidden):[...i.closest('tr').querySelectorAll('input[data-a]')])});
+    $('#wg').addEventListener('focusin',e=>{const i=e.target.closest('input[data-a]');if(i)setTimeout(()=>{if(document.activeElement===i)try{i.select()}catch(_){}},0)});
     $('#wg').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;const a=acts.find(x=>x.id==b.dataset.del);
       confirmDlg('Удаление акта',`${cFullId(a.client_id)} · ${P(a.part_id).name||''} · по акту ${a.qty_act}. Выданные новые вернутся на склад${a.qty_used?', принятые б/у уйдут со склада Б/У':''}.`,async()=>{await q(sb.from('warranty_acts').delete().eq('id',a.id));toast('Удалено');await loadAll(true);render()})});
     $('#fs').oninput=e=>{W.s=e.target.value;draw()};$('#fc').onchange=e=>{W.c=e.target.value;draw()};$('#fo').onchange=e=>{W.open=e.target.checked;draw()};
