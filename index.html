@@ -957,7 +957,8 @@ function dialog(title,body,{ok='Сохранить',onOk,size='',danger=false,ca
     a.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();e.stopPropagation();(document.activeElement===B[0]?B[1]:B[0]).focus()}
       else if(e.key==='Enter'&&B.includes(document.activeElement)){e.preventDefault();e.stopPropagation();document.activeElement.click()}},true);
     new MutationObserver((_,mo)=>{if(!a.isConnected){ov._asking=false;mo.disconnect()}}).observe(document.body,{childList:true})};
-  ov._tryClose=()=>{if(onOk&&(dirty||ov._dirty))askClose();else close()};
+  /* jadval-oynalar o'z holatini aytadi (_dirtyFn): katak yozib-bekor qilingan bo'lsa ham so'ramaydi */
+  ov._tryClose=()=>{if(onOk&&(ov._dirtyFn?ov._dirtyFn():(dirty||ov._dirty)))askClose();else close()};
   ov.addEventListener('click',e=>{if(e.target.closest('[data-x]'))return close();if(e.target===ov&&downOv)ov._tryClose()});
   /* sana: kelajakdagi kun tanlanmaydi */
   ov.querySelectorAll('input[type=date]').forEach(i=>{if(!i.max)i.max=today()});
@@ -1552,7 +1553,8 @@ function sheetDlg(kind,arg){
   const blank=()=>C.blank?C.blank():{};const b0=JSON.stringify(blank());
   const empty=r=>IN.every(c=>{const v=String(r[c.k]??'').trim();return!v||(c.date&&v===blank()[c.k])||(blank()[c.k]!=null&&v===String(blank()[c.k]))});
   let rows=[];try{rows=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(_){}if(!Array.isArray(rows))rows=[];
-  if(C.pre&&!rows.some(r=>!empty(r)))rows=[{...blank(),...C.pre}];
+  /* oyna aniq mijoz (yoki boshqa tanlov) bilan ochilsa: oldingi saqlanmagan qatorlar qoladi, shu mijoz uchun yangi qator qo'shiladi va kursor o'shanga */
+  let preI=-1;if(C.pre){rows=rows.filter(r=>!empty(r));rows.push({...blank(),...C.pre});preI=rows.length-1}
   const store=()=>{try{const L=rows.filter(r=>!empty(r));L.length?localStorage.setItem(KEY,JSON.stringify(L)):localStorage.removeItem(KEY)}catch(_){}};
   const showV=(c,v)=>c.show&&v?c.show(v):v??'';
   const ph=c=>typeof c.ph==='function'?c.ph():c.ph;
@@ -1594,11 +1596,13 @@ function sheetDlg(kind,arg){
   tb.addEventListener('input',e=>{const inp=e.target.closest('input[data-k]');if(inp)changed(inp)});
   tb.addEventListener('focusout',e=>{const inp=e.target.closest('input[data-k]');if(!inp)return;const r=rows[+inp.closest('tr').dataset.r],c=COLS.find(x=>x.k===inp.dataset.k);if(!r||!c)return;
     const was=r[c.k];settle(c,r,inp);if(was!==r[c.k]){C.onEdit?.(r,c.k)?.forEach(k2=>{const j=inp.closest('tr').querySelector(`input[data-k="${k2}"]`);if(j)j.value=r[k2]??''})}calcAll();store()});
-  tb.addEventListener('focusin',e=>{const inp=e.target.closest('input[data-k]');if(!inp)return;try{inp.select()}catch(_){}
+  tb.addEventListener('focusin',e=>{const inp=e.target.closest('input[data-k]');if(!inp)return;inp._v0=inp.value;try{inp.select()}catch(_){}
     const c=COLS.find(x=>x.k===inp.dataset.k);
     if(c?.dd&&!inp._cbx)cbxAttach(inp,{manual:true,list:c.dd,pick:o=>{const r=rows[+inp.closest('tr').dataset.r];inp.value=showV(c,o.v);changed(inp);r[c.k]=o.v;C.onEdit?.(r,c.k);calcAll();store()},next:()=>move(inp,1)})});
   tb.addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;rows.splice(+b.closest('tr').dataset.r,1);store();draw()});
   tb.addEventListener('keydown',e=>{const inp=e.target.closest('input[data-k]');if(!inp)return;
+    /* Esc (Excel kabi): avval katakdagi yozilganini bekor qiladi; katak o'zgarmagan bo'lsa — oyna yopish so'raladi */
+    if(e.key==='Escape'&&inp._v0!==undefined&&inp.value!==inp._v0&&!e.defaultPrevented){e.preventDefault();e.stopPropagation();inp.value=inp._v0;inp.dispatchEvent(new Event('input',{bubbles:true}));try{inp.select()}catch(_){}return}
     if(e.key==='Tab'||(e.key==='Enter'&&!e.shiftKey)){e.preventDefault();e.stopPropagation();move(inp,e.shiftKey?-1:1);return}
     if((e.altKey&&e.key==='ArrowDown')||e.key==='F4'){if(inp._cbxOpen){e.preventDefault();inp._cbxOpen()}return}
     if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const tr=inp.closest('tr'),nx=e.key==='ArrowDown'?tr.nextElementSibling:tr.previousElementSibling;focus(nx?.querySelector(`input[data-k="${inp.dataset.k}"]`));return}
@@ -1606,7 +1610,8 @@ function sheetDlg(kind,arg){
     if((e.key==='ArrowRight'||e.key==='ArrowLeft')&&!e.shiftKey){const a=inp.selectionStart,b=inp.selectionEnd,n=inp.value.length,all=a===0&&b===n;
       if(e.key==='ArrowRight'&&(all||a===n)){e.preventDefault();cbxClose();move(inp,1)}else if(e.key==='ArrowLeft'&&(all||b===0)){e.preventDefault();cbxClose();move(inp,-1)}}});
   ov._dirty=rows.some(r=>!empty(r))&&!C.pre;ov._discard=()=>{rows=[];store()};
-  draw();setTimeout(()=>{let i=rows.findIndex(empty);if(C.pre&&rows.length)i=0;const tr=tb.querySelector(`tr[data-r="${i<0?0:i}"]`);
+  {const P0={...blank(),...(C.pre||{})};ov._dirtyFn=()=>rows.some(r=>!empty(r)&&!(C.pre&&IN.every(c=>String(r[c.k]??'')===String(P0[c.k]??''))))}
+  draw();setTimeout(()=>{let i=rows.findIndex(empty);if(preI>=0)i=preI;const tr=tb.querySelector(`tr[data-r="${i<0?0:i}"]`);
     const first=C.pre?[...tr.querySelectorAll('input[data-k]')].find(x=>!x.value)||tr.querySelector('input[data-k]'):tr.querySelector(`input[data-k="${COLS.find(c=>c.req)?.k||COLS[0].k}"]`);focus(first)},50);
   return ov}
 const newPartsDlg=()=>sheetDlg('parts');
@@ -2238,7 +2243,7 @@ R.sales=async m=>{
    <input type="search" id="fs" placeholder="Поиск"><select id="fk"><option value="">Все</option><option value="new">Новые</option><option value="bu">Б/У со скидкой</option></select><select id="fc"><option value="">Все клиенты</option>${clientOptions()}</select></div><div id="sg"></div>`;
   let rows=[];const st={i:null,d:1};
   const draw=()=>{const s=f.s.toLowerCase();rows=applySort(sales.filter(x=>(!f.k||(f.k==='bu')===!!x.bu_disc)&&(!f.c||x.client_id==f.c)&&(!s||qHas(all.map(c=>c.v?String(c.v(x)):'').join(' '),s))),cols,st);
-    $('#sg').innerHTML=grid(cols,rows,{rowAttr:x=>`class="click" data-s="${x.id}"`,foot:['Итого: '+rows.length,'','','',som(rows.reduce((a,x)=>a+Number(x.total_uzs),0)),''],empty:'Продаж пока нет'});
+    $('#sg').innerHTML=grid(cols,rows,{rowAttr:x=>`class="click" data-s="${x.id}"`,foot:['Итого: '+rows.length,'','','',som(rows.reduce((a,x)=>a+Number(x.total_uzs),0)),''],empty:sales.length?'Ничего не найдено':'Продаж пока нет'});
     $('#sg').querySelectorAll('[data-s]').forEach(tr=>tr.onclick=()=>openSale(sales.find(x=>x.id==tr.dataset.s)))};
   attachSort($('#sg'),cols,st,draw);
   $('#fs').oninput=e=>{f.s=e.target.value;draw()};$('#fk').onchange=e=>{f.k=e.target.value;draw()};$('#fc').onchange=e=>{f.c=e.target.value;draw()};
