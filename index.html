@@ -244,6 +244,10 @@ table.xs{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
 .wyc .wy{display:inline-flex;align-items:baseline;gap:3px;white-space:nowrap}
 .wyc .wy+.wy{margin-left:6px}.wyc .wy+.wy::before{content:'+';color:var(--ink2);margin-right:3px}
 .wyc .wy small{color:var(--ink2);font-size:11px}
+#wg tr.band td{background:var(--green-l);color:var(--green-d);font-weight:400;cursor:pointer;border-bottom:1px solid var(--line2);white-space:normal;line-height:1.35;padding-top:6px;padding-bottom:6px}
+#wg tr.band td b{font-weight:600}
+.wdates[hidden]{display:none!important}
+#wg tbody tr.band:hover td{background:var(--green-l)}
 .etab{display:inline-flex;align-items:center;gap:6px;margin-right:6px;font-size:13px;color:var(--ink2)}
 .etab input{min-height:32px;padding:3px 6px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line2);border-radius:4px}
 
@@ -1425,7 +1429,7 @@ const sdClient=v=>sdFind(S.clients.filter(c=>c.active),v,c=>c.name)||(()=>{const
 const sdPart=v=>{const t=String(v??'').trim();if(!t)return null;const m=t.match(/#(\d+)\s*$/);if(m)return partById(m[1])||null;const f=findPart(t);return f.p||null};
 const SDL={
   clients:()=>S.clients.filter(c=>c.active).map(c=>({v:c.name,label:c.name,sub:c.contact||''})),
-  parts:()=>S.parts.filter(p=>p.active).map(p=>({v:`${canonCode(p)} · ${p.name} #${p.id}`,label:`${canonCode(p)} · ${p.name}`,sub:[grpName(p.grp),`ост. ${p.qty??0}`].filter(Boolean).join(' · '),key:[p.code,p.mfg_code,p.name_en,p.name_tr].join(' ')})),
+  parts:()=>S.parts.filter(p=>p.active).map(p=>({v:`${canonCode(p)} · ${p.name} #${p.id}`,label:`${canonCode(p)} · ${p.name}`,sub:[p.product||'',grpName(p.grp),`ост. ${p.qty??0}`].filter(Boolean).join(' · '),key:[p.code,p.mfg_code,p.name_en,p.name_tr].join(' ')})),
   prods:()=>S.products.map(p=>({v:p.name,label:p.name})),
   sups:()=>S.suppliers.map(s=>({v:s.name,label:s.name,sub:s.country||''})),
   grps:()=>[...new Set(S.parts.map(p=>p.grp).filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),'ru',{numeric:true})).map(g=>({v:g,label:grpName(g)||g})),
@@ -1825,7 +1829,7 @@ function sheetLines(host,{mode='order',kind,fileName,extra=[],partsFor,bu,noIO}=
     <div class="xfoot"></div></div>`;
   const tb=host.querySelector('tbody'),fileIn=host.querySelector('[data-xf]');
   /* A ustuni: pastda ochiladigan ro'yxat (kod · nom), yozilganda filtrlanadi */
-  const partItems=()=>(partsFor?partsFor():S.parts).filter(p=>p.active).map(p=>({v:p.id,label:`${canonCode(p)} · ${p.name}`,sub:[grpName(p.grp),p.product&&S.products.length>1?p.product:'',`ост. ${stq(p)}`].filter(Boolean).join(' · '),key:[p.code,p.mfg_code,p.name_en,p.name_tr].join(' ')}));
+  const partItems=()=>(partsFor?partsFor():S.parts).filter(p=>p.active).map(p=>({v:p.id,label:`${canonCode(p)} · ${p.name}`,sub:[p.product||'',grpName(p.grp),`ост. ${stq(p)}`].filter(Boolean).join(' · '),key:[p.code,p.mfg_code,p.name_en,p.name_tr].join(' ')}));
   const refreshList=()=>{};
   const nameHtml=r=>{const p=r.part_id&&partById(r.part_id);
     if(p)return`${esc(p.name)} <span class="mut">· ${esc(grpName(p.grp))}${p.product&&S.products.length>1?' · '+esc(p.product):''}</span>${sale&&!free()&&Number(r.qty)>stq(p)?` <b class="red">· больше ${disc()?'чем на складе Б/У':'остатка'} (${stq(p)})</b>`:''}`;
@@ -2035,7 +2039,7 @@ function orderCatalog({supId,preset,order,missing,after}={}){
       &&(!s||qHas([p.name,p.name_en,p.name_tr,p.code,p.mfg_code].join(' '),s))).sort((a,b)=>gsort(a.grp,b.grp)||String(a.name).localeCompare(String(b.name),'ru'))};
   const sumRow=p=>{const qn=qty.get(p.id)||0,c=costOf(p);return qn&&c!=null?usd(qn*c):''};
   const rowHtml=p=>{const qn=qty.get(p.id)||'';return`<tr data-id="${p.id}" class="${qn?'sel':''}"><td class="rn"></td><td class="ocd">${esc(codeList(p.code)[0]||codeList(p.mfg_code)[0]||'')}</td>
-     <td class="nm"><b>${esc(p.name)}</b><small class="mo">${esc(codeList(p.code)[0]||'')} · остаток ${p.qty}${p.on_way?` · в пути ${p.on_way}`:''}</small></td><td class="hm">${esc(p.product||'')}</td>
+     <td class="nm"><b>${esc(p.name)}</b><small class="mo">${esc([codeList(p.code)[0],p.product].filter(Boolean).join(' · '))} · остаток ${p.qty}${p.on_way?` · в пути ${p.on_way}`:''}</small></td><td class="hm">${esc(p.product||'')}</td>
      <td class="n hm">${p.qty}</td><td class="n hm wyc">${wayCell(p)}</td><td class="n">${p.to_order>0?`<button type="button" class="ocr" data-rec="${p.to_order}" title="Вписать ${p.to_order}">${p.to_order}</button>`:''}</td>
      <td class="n ed"><input data-q inputmode="numeric" value="${qn}" aria-label="Количество: ${esc(p.name)}"></td>
      <td class="n ed hm"><input data-c inputmode="decimal" value="${cost.has(p.id)?cost.get(p.id):''}" placeholder="${defCost(p)??''}" aria-label="Себестоимость, $: ${esc(p.name)}"></td><td class="n hm osum">${sumRow(p)}</td></tr>`};
@@ -2207,7 +2211,7 @@ function newSale(kind,clientId,file){
   const sumRow=p=>{const qn=qty.get(p.id)||0;return qn?som(qn*(Number(priceOf(p))||0)):''};
   const warnQ=p=>{const qn=qty.get(p.id)||0;return qn>stq(p)};
   const rowHtml=p=>{const qn=qty.get(p.id)||'';return`<tr data-id="${p.id}" class="${qn?'sel':''}"><td class="rn"></td><td class="ocd">${esc(codeList(p.code)[0]||codeList(p.mfg_code)[0]||'')}</td>
-     <td class="nm"><b>${esc(p.name)}</b><small class="mo">${esc(codeList(p.code)[0]||'')} · ${disc()?'склад Б/У':'остаток'} ${stq(p)}</small></td><td class="hm">${esc(p.product||'')}</td>
+     <td class="nm"><b>${esc(p.name)}</b><small class="mo">${esc([codeList(p.code)[0],p.product].filter(Boolean).join(' · '))} · ${disc()?'склад Б/У':'остаток'} ${stq(p)}</small></td><td class="hm">${esc(p.product||'')}</td>
      <td class="n sst${qn&&warnQ(p)?' red':''}">${stq(p)}</td>
      <td class="n ed"><input data-q inputmode="numeric" value="${qn}" aria-label="Количество: ${esc(p.name)}"></td>
      <td class="n ed"><input data-c inputmode="numeric" value="${price.has(p.id)?som(price.get(p.id)):''}" placeholder="${som(defPrice(p))}" aria-label="Цена, сум: ${esc(p.name)}"></td><td class="n hm osum">${sumRow(p)}</td></tr>`};
@@ -2265,7 +2269,7 @@ function openSale(s){
    Итоги: usta bo'yicha «Выдать новых» va «Ждём б/у». Склад Б/У: restavratsiya → asosiy omborga (tannarx 0),
    skidka 30/50% bilan sotuv («Продажи»), utilizatsiya. */
 const BU_KIND={restavr:'Восстановлено → на склад',util:'Утилизировано'};
-const W={tab:'acts',c:'',s:'',open:false};
+const W={tab:'acts',c:'',s:'',open:false,per:'all',from:'',to:'',closed:new Set()};
 const wStatus=a=>{const x=a.qty_act-a.qty_new,y=a.qty_act-a.qty_used;return x===0&&y===0?'Закрыто':x<0||y<0?'ОШИБКА: проверьте кол-во':`Мы: ${x} | Он: ${y}`};
 function openWarr(clientId){document.querySelectorAll('.ov').forEach(o=>o.remove());W.tab='acts';W.c=clientId?String(clientId):'';W.s='';W.open=false;if(S.page==='warr')render();else go('warr')}
 R.warr=async m=>{
@@ -2301,14 +2305,30 @@ R.warr=async m=>{
       ...(mgr()?[{t:'',hm:1,f:a=>`<button class="btn sm dan" data-del="${a.id}" aria-label="Удалить акт">×</button>`}]:[])];
     const cols=all.filter(c=>!c.h);
     box.innerHTML=`<div class="cmd"><button class="btn pri" id="wAdd">+ Добавить акт</button><button class="btn" id="wImp" title="Столбцы: Дата, Мастер, Запчасть (название или код), По акту">Импорт Excel</button><button class="btn" id="wExp">Экспорт Excel</button><input type="file" id="wFile" accept=".xlsx,.xls,.csv" hidden><span class="sp"></span>
-      <input type="search" id="fs" placeholder="Поиск" value="${esc(W.s)}"><select id="fc"><option value="">Все мастера</option>${clientOptions(W.c)}</select><label class="row"><input type="checkbox" id="fo" style="min-height:0" ${W.open?'checked':''}> Только открытые</label></div>
+      <input type="search" id="fs" placeholder="Поиск" value="${esc(W.s)}"><select id="fc"><option value="">Все мастера</option>${clientOptions(W.c)}</select><select id="fper" aria-label="Период">${DP.map(([k,l])=>`<option value="${k}" ${W.per===k?'selected':''}>${k==='all'?'Весь период':l}</option>`).join('')}</select>
+      <span class="row wdates" ${W.per==='cust'?'':'hidden'} style="gap:6px"><label class="row" style="gap:4px">с <input type="date" id="fdf" value="${W.from}"></label><label class="row" style="gap:4px">по <input type="date" id="fdt" value="${W.to}"></label></span>
+      <label class="row"><input type="checkbox" id="fo" style="min-height:0" ${W.open?'checked':''}> Только открытые</label><button type="button" class="btn sm" id="wTg">▾ Свернуть все</button></div>
       <p class="mut shm" style="margin:0 0 6px">«По акту» вносится по данным Bitrix. «Выдано новых» уменьшает остаток склада (цена 0), «Возвращено б/у» попадает на склад Б/У. Числа меняются прямо в таблице.</p><div id="wg"></div>`;
     let rows=[];const st={i:null,d:1};
     const foot=()=>{const s=f=>rows.reduce((a,x)=>a+f(x),0);const o={4:s(a=>a.qty_act),5:s(a=>a.qty_new),6:s(a=>a.qty_used),8:s(a=>a.qty_act-a.qty_new),9:s(a=>a.qty_act-a.qty_used)};
       return cols.map((c,i)=>{const k=all.indexOf(c);return i===2?`Итого: ${rows.length}`:o[k]!=null?(o[k]||''):''})};
-    const draw=()=>{const s=W.s.toLowerCase().trim();
-      rows=applySort(acts.filter(a=>(!W.c||a.client_id==W.c)&&(!W.open||wStatus(a)!=='Закрыто')&&(!s||qHas([P(a.part_id).name,P(a.part_id).code,P(a.part_id).mfg_code,cFullId(a.client_id),dt(a.act_date),a.kotyol,a.note].join(' '),s))),cols,st);
-      $('#wg').innerHTML=grid(cols,rows,{rowAttr:a=>`data-id="${a.id}"`,foot:foot(),empty:acts.length?'Ничего не найдено':'Актов пока нет. Нажмите «+ Добавить акт» или загрузите файл Excel.'})};
+    /* har bir saqlash (bir vaqtda kiritilgan qatorlar) — alohida guruh, «Заказы»dagidek; created_at bitta saqlashda bir xil */
+    const bk=a=>String(a.created_at||a.act_date);
+    const tmB=t=>new Date(t).toLocaleString('ru-RU',{timeZone:'Asia/Tashkent',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+    const draw=()=>{const s=W.s.toLowerCase().trim();const[d0,d1]=dpRange({p:W.per,from:W.from,to:W.to});
+      const sorted=applySort(acts.filter(a=>(!W.c||a.client_id==W.c)&&(!W.open||wStatus(a)!=='Закрыто')&&(!d0||a.act_date>=d0)&&(W.per==='all'||a.act_date<=d1)&&(!s||qHas([P(a.part_id).name,P(a.part_id).code,P(a.part_id).mfg_code,cFullId(a.client_id),dt(a.act_date),a.kotyol,a.note].join(' '),s))),cols,st);
+      const G=new Map();for(const a of sorted){const k=bk(a);if(!G.has(k))G.set(k,[]);G.get(k).push(a)}
+      const keys=[...G.keys()].sort((x,y)=>y.localeCompare(x));rows=keys.flatMap(k=>G.get(k));
+      $('#wg').innerHTML=grid(cols,rows,{rowAttr:a=>`data-id="${a.id}" data-b="${esc(bk(a))}"`,foot:foot(),empty:acts.length?'Ничего не найдено':'Актов пока нет. Нажмите «+ Добавить акт» или загрузите файл Excel.'});
+      const tb=$('#wg tbody'),forced=!!s;let seen=new Set(),n=0;
+      for(const tr of [...tb.querySelectorAll('tr[data-b]')]){const k=tr.dataset.b;
+        if(!seen.has(k)){seen.add(k);n=0;const L=G.get(k),on=forced||!W.closed.has(k),sm=f=>L.reduce((x,a)=>x+f(a),0),cl=[...new Set(L.map(a=>cFullId(a.client_id)))],who=S.users?.find(u=>u.id===L[0].created_by)?.full_name;
+          const open=L.filter(a=>wStatus(a)!=='Закрыто').length,dts=[...new Set(L.map(a=>a.act_date))];
+          const b=document.createElement('tr');b.className='band';b.dataset.wb=k;
+          b.innerHTML=`<td class="rn">${on?'▾':'▸'}</td><td colspan="${cols.length}"><b>Внесено ${L[0].created_at?tmB(L[0].created_at):dt(L[0].act_date)}</b>${who?` · ${esc(who)}`:''} · ${dts.length===1?'акт от '+dt(dts[0]):'акты '+dt(dts[dts.length-1])+' – '+dt(dts[0])} · ${L.length} ${plural(L.length,'строка','строки','строк')} · ${cl.length>2?`${esc(cl.slice(0,2).join(', '))} и ещё ${cl.length-2}`:esc(cl.join(', '))} · по акту ${sm(a=>a.qty_act)} · выдано ${sm(a=>a.qty_new)} · б/у ${sm(a=>a.qty_used)} · ${open?`открыто ${open}`:'закрыто'}</td>`;
+          tr.before(b)}
+        tr.querySelector('td.rn').textContent=++n;if(!forced&&W.closed.has(k))tr.hidden=true}
+      const allC=keys.length>0&&keys.every(k=>W.closed.has(k));const tg=$('#wTg');tg.textContent=allC&&!forced?'▸ Развернуть все':'▾ Свернуть все';tg.disabled=forced||!keys.length};
     attachSort($('#wg'),cols,st,draw);
     /* katakdagi son o'zgarsa darhol saqlanadi; jadval qayta chizilmaydi (Tab/Enter bilan yurganda kursor yo'qolmaydi) */
     const LAB={qty_act:'По акту',qty_new:'Выдано новых',qty_used:'Возвращено б/у'};
@@ -2326,11 +2346,15 @@ R.warr=async m=>{
       if(k==='qty_new'){const p=partById(a.part_id);if(p)p.qty-=v-was}if(k==='qty_used'){const p=partById(a.part_id);if(p)p.bu_qty=(p.bu_qty||0)+v-was}
       toast(`${LAB[k]}: ${was} → ${v}${k!=='qty_act'&&tgOn(C(a.client_id))?' · мастеру отправлено сообщение в Telegram':''}`)});
     $('#wg').addEventListener('keydown',e=>{const i=e.target.closest('input[data-a]');if(!i)return;const d=e.key==='Enter'||e.key==='ArrowDown'?1:e.key==='ArrowUp'?-1:0;if(!d)return;e.preventDefault();
-      const a=[...$('#wg').querySelectorAll(`input[data-k="${i.dataset.k}"]`)],n=a[a.indexOf(i)+d];if(n){n.focus();n.select()}else i.blur()});
+      const a=[...$('#wg').querySelectorAll(`input[data-k="${i.dataset.k}"]`)].filter(x=>!x.closest('tr').hidden),n=a[a.indexOf(i)+d];if(n){n.focus();n.select()}else i.blur()});
     $('#wg').addEventListener('focusin',e=>{const i=e.target.closest('input[data-a]');if(i)setTimeout(()=>{try{i.select()}catch(_){}},0)});
     $('#wg').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;const a=acts.find(x=>x.id==b.dataset.del);
       confirmDlg('Удаление акта',`${cFullId(a.client_id)} · ${P(a.part_id).name||''} · по акту ${a.qty_act}. Выданные новые вернутся на склад${a.qty_used?', принятые б/у уйдут со склада Б/У':''}.`,async()=>{await q(sb.from('warranty_acts').delete().eq('id',a.id));toast('Удалено');await loadAll(true);render()})});
     $('#fs').oninput=e=>{W.s=e.target.value;draw()};$('#fc').onchange=e=>{W.c=e.target.value;draw()};$('#fo').onchange=e=>{W.open=e.target.checked;draw()};
+    $('#fper').onchange=e=>{W.per=e.target.value;$('.wdates').hidden=W.per!=='cust';if(W.per==='cust'&&(!W.from||!W.to)){const r=dpRange({p:'month'});W.from=W.from||r[0];W.to=W.to||r[1];$('#fdf').value=W.from;$('#fdt').value=W.to}draw()};
+    $('#fdf').onchange=$('#fdt').onchange=()=>{W.from=$('#fdf').value;W.to=$('#fdt').value||W.from;if(W.from&&W.to&&W.from>W.to){[W.from,W.to]=[W.to,W.from];$('#fdf').value=W.from;$('#fdt').value=W.to}draw()};
+    $('#wTg').onclick=()=>{const ks=[...new Set(rows.map(bk))];if(ks.every(k=>W.closed.has(k)))ks.forEach(k=>W.closed.delete(k));else ks.forEach(k=>W.closed.add(k));draw()};
+    $('#wg').addEventListener('click',e=>{const b=e.target.closest('tr[data-wb]');if(!b||W.s.trim())return;const k=b.dataset.wb;if(W.closed.has(k))W.closed.delete(k);else W.closed.add(k);draw()});
     $('#wAdd').onclick=()=>sheetDlg('acts',W.c||null);$('#wExp').onclick=()=>exportXlsx('Гарантия',all,rows);
     const fi=$('#wFile');$('#wImp').onclick=()=>fi.click();fi.onchange=async()=>{const fl=fi.files[0];fi.value='';if(!fl)return;try{busy(1);await importActs(fl)}catch(e){if(!e.shown)toast('Не удалось прочитать файл: '+(e.message||e),true)}finally{busy(-1)}};
     draw();return}
