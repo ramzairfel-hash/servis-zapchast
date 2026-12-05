@@ -236,6 +236,8 @@ table.xs{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
 .drop{display:flex;flex-direction:column;align-items:center;gap:6px;padding:34px 16px;border:2px dashed var(--line2);border-radius:8px;cursor:pointer;text-align:center;color:var(--ink2);background:var(--bg)}
 .drop:hover,.drop.on,.drop:focus-visible{border-color:var(--green);color:var(--green-d);background:var(--green-l);outline:none}
 .drop b{color:var(--ink)}
+.drop.sm{padding:16px 12px;gap:4px}
+.drop.has{border-style:solid;border-color:var(--green)}
 .dropall{position:fixed;inset:0;z-index:9999;pointer-events:none;display:flex;align-items:center;justify-content:center;background:rgba(16,124,65,.07);border:3px dashed var(--green);border-radius:6px}
 .dropall>div{display:flex;flex-direction:column;gap:4px;align-items:center;background:var(--card,#fff);color:var(--ink);padding:16px 26px;border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.18);font-size:15px}
 .dropall>div span{color:var(--ink2);font-size:13px}
@@ -940,7 +942,9 @@ function dialog(title,body,{ok='Сохранить',onOk,size='',danger=false,ca
   document.body.append(ov);const close=()=>ov.remove();
   /* fonga bosilganda: faqat ko'rish oynasi yoki hali hech narsa kiritilmagan forma yopiladi.
      Ma'lumot kiritilgan forma tasodifan yopilib, yozilganlar yo'qolmaydi (× yoki «Отмена» bilan yopiladi) */
-  let dirty=false,downOv=false;ov.addEventListener('input',()=>dirty=true);ov.addEventListener('change',()=>dirty=true);
+  /* qidiruv va filtrlar «kiritilgan ma'lumot» hisoblanmaydi */
+  const ND='input[type=search],[data-nodirty],#c_s,#c_sup,#c_grp,#c_only,#s_s,#s_pr,#s_g,#s_only,#y_s,#y_debt,#y_only,#a_s';
+  let dirty=false,downOv=false;const md=e=>{if(!e.target.matches?.(ND))dirty=true};ov.addEventListener('input',md);ov.addEventListener('change',md);
   ov.addEventListener('pointerdown',e=>{downOv=e.target===ov});
   /* forma to'ldirilgan bo'lsa — chetga bosilganda darhol yopilmaydi, avval so'raladi (Excel kabi: Сохранить / Не сохранять / Отмена) */
   const askClose=()=>{if(ov._asking)return;ov._asking=true;
@@ -948,19 +952,24 @@ function dialog(title,body,{ok='Сохранить',onOk,size='',danger=false,ca
     /* faqat ikki tugma: «Не сохранять» va «Сохранить» (× yoki Esc — oynaga qaytish) */
     const nb=a.querySelector('footer [data-x]');nb.removeAttribute('data-x');nb.textContent='Не сохранять';
     nb.onclick=()=>{a.remove();try{ov._discard?.()}catch(_){}close()};
+    /* ← → bilan tugmalar orasida yurish, Enter — tanlash */
+    const B=[nb,a.querySelector('footer [data-ok]')];setTimeout(()=>B[1].focus(),40);
+    a.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();e.stopPropagation();(document.activeElement===B[0]?B[1]:B[0]).focus()}
+      else if(e.key==='Enter'&&B.includes(document.activeElement)){e.preventDefault();e.stopPropagation();document.activeElement.click()}},true);
     new MutationObserver((_,mo)=>{if(!a.isConnected){ov._asking=false;mo.disconnect()}}).observe(document.body,{childList:true})};
-  ov.addEventListener('click',e=>{if(e.target.closest('[data-x]'))return close();if(e.target===ov&&downOv){if(onOk&&(dirty||ov._dirty))askClose();else close()}});
+  ov._tryClose=()=>{if(onOk&&(dirty||ov._dirty))askClose();else close()};
+  ov.addEventListener('click',e=>{if(e.target.closest('[data-x]'))return close();if(e.target===ov&&downOv)ov._tryClose()});
   /* sana: kelajakdagi kun tanlanmaydi */
   ov.querySelectorAll('input[type=date]').forEach(i=>{if(!i.max)i.max=today()});
   const okb=ov.querySelector('[data-ok]');
   if(okb)okb.onclick=async()=>{okb.disabled=true;try{if(await onOk(ov)!==false)close()}catch(e){if(e instanceof TypeError||e instanceof ReferenceError||e instanceof SyntaxError)sentryErr(e,{page:S.page,dialog:true});if(!e.shown)toast(errText(e),true)}finally{okb.disabled=false}};
-  ov.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close()}
+  ov.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();ov._tryClose()}
     else if(e.key==='Enter'&&!e.defaultPrevented&&okb&&e.target.tagName==='INPUT'&&!e.target.list&&e.target.type!=='file'&&!e.target.closest('td')){e.preventDefault();okb.click()}});
   /* oyna ochilganda birinchi maydonga kursor qo'yiladi, lekin ro'yxat o'zi ochilib qolmaydi (bosilganda yoki yozilganda ochiladi) */
   setTimeout(()=>{const f=ov.querySelector('input:not([type=hidden]),select:not(.cbxsel),textarea')||ov.querySelector('.dlg');f._cbxSkip=1;f.focus();f._cbxSkip=0},30);return ov;
 }
 /* Esc: ichki oyna yopilgach fokus sahifada qolsa ham, ustki ochiq oyna yopiladi */
-document.addEventListener('keydown',e=>{if(e.key!=='Escape'||e.defaultPrevented)return;const o=[...document.querySelectorAll('body>.ov')].pop();if(o&&!o.contains(e.target)){e.preventDefault();o.remove()}});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape'||e.defaultPrevented)return;const o=[...document.querySelectorAll('body>.ov')].pop();if(o&&!o.contains(e.target)){e.preventDefault();o._tryClose?o._tryClose():o.remove()}});
 const confirmDlg=(t,m,fnOk,ok="Да, удалить")=>dialog(t,`<p>${esc(m)}</p>`,{ok,danger:true,size:'sm',onOk:fnOk});
 /* katta jadval: avval oxirgi 300 qator chiziladi (dastur qotmasligi uchun), «показать все» — hammasi */
 const GRIDCAP=300,XALL={};
@@ -1634,7 +1643,7 @@ async function adjustStock(){
   const listed=()=>S.parts.filter(p=>p.active&&(!f.p||p.product_id==f.p));
   ov.querySelector('#a_exp').onclick=()=>exportXlsx('Инвентаризация',[{t:'Part Code',v:p=>codeList(p.code)[0]||''},{t:'Manufacturing Code',v:p=>codeList(p.mfg_code)[0]||''},{t:'Наименование',v:p=>p.name},{t:'Группа',v:p=>grpName(p.grp)},
     ...(S.products.length>1?[{t:'Модель',v:p=>p.product||''}]:[]),{t:'В программе',v:p=>p.qty},{t:'Факт',v:p=>{const t=String(fact.get(String(p.id))??'').trim();return t===''?'':Number(t)}}],listed());
-  const fi=ov.querySelector('#a_file');ov.querySelector('#a_imp').onclick=()=>fi.click();
+  const fi=ov.querySelector('#a_file');ov.querySelector('#a_imp').onclick=()=>pickExcel('Импорт Excel','Нужны столбцы «Part Code» (или «Наименование») и «Факт» (количество).',f=>putFile(fi,f));
   fi.onchange=async()=>{const file=fi.files[0];if(!file)return;try{busy(1);const{out}=await readXlsxLines(file,{qtyRe:/^факт|^fakt|кол-?во|количество|^qty|quantity|miktar|adet|^soni|остаток\s*факт/i});
       let n=0;const bad=[];for(const o of out){const t=String(o.qty??'').replace(/\s/g,'');if(t==='')continue;if(!o.f.p){bad.push(o.key);continue}fact.set(String(o.f.p.id),t);n++}
       f.s='';ov.querySelector('#a_s').value='';draw();info();toast(`Загружено из Excel: ${n}${bad.length?` · не найдено: ${bad.slice(0,3).join(', ')}${bad.length>3?'…':''}`:''}`,!!bad.length)}
@@ -1656,11 +1665,29 @@ function grpFromCell(v){const t=String(v??'').trim();if(!t)return null;if(/^\d+$
 const codeFromCell=v=>{if(v==null)return null;let t=String(v).trim().replace(/\s+/g,' ');if(!t)return null;if(/^(70|30|10)\d{8}$/.test(t))t='792.'+t;return t};
 async function xlsxRows(file){const wb=XLSX.read(await file.arrayBuffer());return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:'',raw:true})}
 const xHead=(a,re)=>a.slice(0,40).findIndex(r=>r.some(c=>re.test(String(c).toLowerCase().trim())));
+/* ---------- Excel fayl: sudrab tashlash YOKI bosib tanlash — hamma importlarda bir xil zona ---------- */
+const XL_OK=f=>/\.(xlsx|xls|xlsm|csv)$/i.test(f?.name||'');
+function dropZone(id,small){return`<label class="drop${small?' sm':''}" tabindex="0"><input type="file" accept=".xlsx,.xls,.xlsm,.csv" hidden id="${id}">
+  <svg viewBox="0 0 24 24" width="${small?28:40}" height="${small?28:40}" fill="currentColor" aria-hidden="true"><path d="M12 3l5 5h-3v6h-4V8H7l5-5zM5 17h14v2H5z"/></svg>
+  <b class="dzt">Перетащите файл Excel сюда</b><span class="mut dzs">или нажмите, чтобы выбрать файл</span></label>`}
+/* zonani jonlantirish: tanlangan yoki tashlangan fayl input'ga qo'yiladi va 'change' chaqiriladi; fayl nomi ko'rsatiladi */
+function bindDrop(root){root.querySelectorAll('label.drop').forEach(z=>{if(z._dz)return;z._dz=1;const fi=z.querySelector('input[type=file]');
+  const show=()=>{const f=fi.files?.[0];if(f){z.querySelector('.dzt').textContent=f.name;z.querySelector('.dzs').textContent='нажмите или перетащите другой файл, чтобы заменить';z.classList.add('has')}};
+  fi.addEventListener('change',show);
+  z.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fi.click()}});
+  ['dragenter','dragover'].forEach(t=>z.addEventListener(t,e=>{if(![...(e.dataTransfer?.types||[])].includes('Files'))return;e.preventDefault();e.stopPropagation();z.classList.add('on')}));
+  ['dragleave','dragend'].forEach(t=>z.addEventListener(t,()=>z.classList.remove('on')));
+  z.addEventListener('drop',e=>{const f=e.dataTransfer?.files?.[0];z.classList.remove('on');if(!f)return;e.preventDefault();e.stopPropagation();
+    if(!XL_OK(f)){toast('Нужен файл Excel (.xlsx, .xls или .csv)',true);return}putFile(fi,f)})})}
+/* bitta fayl kerak bo'lgan importlar uchun kichik oyna: tashlang yoki tanlang → darhol ishlaydi */
+function pickExcel(title,help,onFile){const ov=dialog(title,`${dropZone('px_f')}${help?`<p class="mut" style="font-size:12px;margin-bottom:0">${help}</p>`:''}`,{size:'sm'});bindDrop(ov);
+  const fi=ov.querySelector('#px_f');fi.onchange=async()=>{const f=fi.files?.[0];fi.value='';if(!f)return;if(!XL_OK(f))return toast('Нужен файл Excel (.xlsx, .xls или .csv)',true);
+    ov.remove();try{await onFile(f)}catch(e){if(!e.shown)toast(errText(e),true)}};return ov}
 /* umumiy oyna: fayl tanlanadi → ko'rinish → «Импортировать» */
 function importDlg(title,help,parse,save,extra=''){
-  const ov=dialog(title,`<p class="mut" style="margin-top:0">${help}</p>${extra}<div class="fg"><label class="f">Файл Excel*<input id="im_f" type="file" accept=".xlsx,.xls,.csv"></label></div><div id="im_p" class="mut"></div>`,
+  const ov=dialog(title,`<p class="mut" style="margin-top:0">${help}</p>${extra}${dropZone('im_f',1)}<div id="im_p" class="mut" style="margin-top:8px"></div>`,
     {ok:'Импортировать',onOk:async ov=>{if(!ov._rows?.length)throw new Error('Выберите файл с данными');const msg=await save(ov._rows,ov);toast(msg);await loadAll(true);render()}});
-  ov.querySelector('#im_f').onchange=async e=>{const f=e.target.files[0];if(!f)return;const p=ov.querySelector('#im_p');
+  bindDrop(ov);ov.querySelector('#im_f').onchange=async e=>{const f=e.target.files[0];if(!f)return;const p=ov.querySelector('#im_p');
     try{const r=await parse(await xlsxRows(f),ov);ov._rows=r.rows;p.innerHTML=r.html}catch(err){ov._rows=null;p.innerHTML=`<span class="red">${esc(err.message||err)}</span>`}};
   return ov}
 function importSuppliers(){importDlg('Импорт поставщиков и моделей',
@@ -1735,19 +1762,19 @@ function dataCard(box){
   const on=(id,f)=>{const el=box.querySelector('#'+id);if(el)el.onclick=f};
   on('dImS',importSuppliers);on('dImP',()=>S.products.length?importParts():toast('Сначала загрузите поставщиков и модели (шаг 1)',true));on('dImC',importClients);
   on('dImO',()=>importOrderDlg());on('dImY',importPays);
-  on('dImSa',()=>{const f=box.querySelector('#dSaF');f.value='';f.click()});box.querySelector('#dSaF').onchange=e=>{const f=e.target.files[0];if(f)newSale('pullik',null,f)};
-  on('dImW',()=>{const f=box.querySelector('#dWF');f.value='';f.click()});box.querySelector('#dWF').onchange=async e=>{const fl=e.target.files[0];if(!fl)return;try{busy(1);await importActs(fl)}catch(err){if(!err.shown)toast('Не удалось загрузить: '+(err.message||err),true)}finally{busy(-1)}};
+  on('dImSa',()=>pickExcel('Продажа из Excel','Нужны столбцы «Part Code» (или «Наименование») и «Кол-во», можно «Цена». Клиента выберете в окне продажи.',f=>newSale('pullik',null,f)));box.querySelector('#dSaF').onchange=e=>{const f=e.target.files[0];if(f)newSale('pullik',null,f)};
+  on('dImW',()=>pickExcel('Акты гарантии из Excel','Нужны столбцы: Дата, Мастер, Запчасть (название или код), По акту; можно «Выдано новых» и «Возвращено б/у».',f=>actsFromFile(f)));box.querySelector('#dWF').onchange=async e=>{const fl=e.target.files[0];if(!fl)return;try{busy(1);await importActs(fl)}catch(err){if(!err.shown)toast('Не удалось загрузить: '+(err.message||err),true)}finally{busy(-1)}};
   on('dClrO',()=>clearDataDlg('ops'));on('dClrA',()=>clearDataDlg('all'))}
 function importParts(){
   const ov=dialog("Импорт запчастей из Excel",`<p class="mut">Столбцы файла: <b>Наименование</b>, PART CODE, MANUFACTURING CODE, DESCRPTION, TANIMLAMA, Group, Gramm, <b>Prodaja</b> (или Цена), Себестоимость $ — берутся те, что есть. У запчастей этой модели с таким же названием обновятся цена и коды, новые будут добавлены.</p>
-   <div class="fg"><label class="f">Модель*<select id="i_prod">${S.products.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label><label class="f">Файл Excel*<input id="i_file" type="file" accept=".xlsx,.xls,.csv"></label></div><div id="i_prev" class="mut"></div>`,
+   <div class="fg"><label class="f">Модель*<select id="i_prod">${S.products.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label></div>${dropZone('i_file',1)}<div id="i_prev" class="mut" style="margin-top:8px"></div>`,
    {ok:'Импортировать',onOk:async ov=>{const rows=ov._rows;if(!rows?.length)throw new Error('Выберите файл');const pid=Number(ov.querySelector('#i_prod').value);
      const ex=S.parts.filter(p=>p.product_id==pid);let ins=[],upd=0;
      for(const r of rows){const old=ex.find(p=>p.name.trim().toLowerCase()===r.name.trim().toLowerCase());
        if(old){const ch={};for(const k of['code','mfg_code','name_en','name_tr','grp','weight_g','price_uzs','cost_usd','price_eur_cur','price_eur_new','price_usd'])if(r[k]!=null&&r[k]!=='')ch[k]=r[k];if(Object.keys(ch).length){await q(sb.from('parts').update(ch).eq('id',old.id));upd++}}
        else ins.push({...r,price_uzs:r.price_uzs??0,product_id:pid})}
      if(ins.length)await q(sb.from('parts').insert(ins));toast(`Добавлено: ${ins.length}, обновлено: ${upd}`);render()}});
-  ov.querySelector('#i_file').onchange=async e=>{const file=e.target.files[0];if(!file)return;const wb=XLSX.read(await file.arrayBuffer());const ws=wb.Sheets[wb.SheetNames[0]];
+  bindDrop(ov);ov.querySelector('#i_file').onchange=async e=>{const file=e.target.files[0];if(!file)return;const wb=XLSX.read(await file.arrayBuffer());const ws=wb.Sheets[wb.SheetNames[0]];
     const a=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});const hi=a.findIndex(r=>r.some(c=>/наименование|nomi|название/i.test(String(c))));
     if(hi<0){ov.querySelector('#i_prev').textContent='Не найден столбец «Наименование»';return}
     const h=a[hi].map(x=>String(x).toLowerCase().trim());const col=(re,not)=>h.findIndex(x=>re.test(x)&&!(not&&not.test(x)));
@@ -1979,14 +2006,14 @@ function sheetLines(host,{mode='order',kind,fileName,extra=[],partsFor,bu,noIO}=
       if(rows.some(r=>!isBlank(r)))confirmDlg('Загрузка из Excel','Заменить строки в таблице данными из файла?',async()=>apply(),'Да, заменить');else apply()}
     catch(e){toast(e.message||String(e),true)}finally{busy(-1);fileIn.value=''}};
   host.querySelector('.xbar').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
-    if(b.dataset.xa==='imp')fileIn.click();else if(b.dataset.xa==='exp')exportX();
+    if(b.dataset.xa==='imp')pickExcel('Импорт Excel','Нужны столбцы «Part Code» (или «Наименование») и «Кол-во», можно «Цена».',f=>putFile(fileIn,f));else if(b.dataset.xa==='exp')exportX();
     else if(b.dataset.xa==='clr'){if(rows.some(r=>!isBlank(r)))confirmDlg('Очистить таблицу','Удалить все строки из таблицы?',async()=>{rows.length=0;draw()},'Да, очистить')}
     else if(b.dataset.xe!=null)extra[+b.dataset.xe].fn(api)});
   fileIn.onchange=()=>{const f=fileIn.files[0];if(f)importX(f)};
   refreshList();draw();
   const clear=()=>{rows.length=0;draw()};
   const reprice=()=>{rows.forEach(r=>{const p=r.part_id&&partById(r.part_id);if(p)r.val=defVal(p)});draw()};
-  const api={draw:()=>draw(),set,add,collect,refreshList,clear,reprice,pickFile:()=>fileIn.click(),importFile:f=>importX(f),rows};
+  const api={draw:()=>draw(),set,add,collect,refreshList,clear,reprice,pickFile:()=>pickExcel('Импорт Excel','',f=>putFile(fileIn,f)),importFile:f=>importX(f),rows};
   return api}
 /* ===== Yangi zakaz: katalog — barcha zapchastlar guruhlar bo'yicha, kerakligiga soni yoziladi =====
    Filtrlar: поставщик, группа, qidiruv, «только выбранные». Turli yetkazib beruvchilar tanlansa — har biriga alohida zakaz. */
@@ -2217,7 +2244,7 @@ R.sales=async m=>{
   $('#fs').oninput=e=>{f.s=e.target.value;draw()};$('#fk').onchange=e=>{f.k=e.target.value;draw()};$('#fc').onchange=e=>{f.c=e.target.value;draw()};
   $('#newS').onclick=()=>newSale('pullik');
   /* «Импорт Excel» — sahifada, «+ Продажа» yonida: fayl tanlanadi → sotuv oynasi shu qatorlar bilan ochiladi */
-  $('#impS').onclick=()=>{$('#impSf').value='';$('#impSf').click()};$('#impSf').onchange=()=>{const f=$('#impSf').files[0];if(f)newSale('pullik',null,f)};$('#expS').onclick=()=>exportXlsx('Продажи',all,rows);draw();
+  $('#impS').onclick=()=>pickExcel('Продажа из Excel','Нужны столбцы «Part Code» (или «Наименование») и «Кол-во», можно «Цена». Клиента выберете в окне продажи.',f=>newSale('pullik',null,f));$('#impSf').onchange=()=>{const f=$('#impSf').files[0];if(f)newSale('pullik',null,f)};$('#expS').onclick=()=>exportXlsx('Продажи',all,rows);draw();
 };
 /* sotuv: yangi zapchast (asosiy ombor) yoki Б/У ombordan 30/50% skidka bilan. kind: 'pullik' | 'bu30' | 'bu50' */
 /* «+ Продажа» — «Новый заказ»dagidek katalog: barcha zapchastlar guruhlar bo'yicha, filtr (модель, группа, поиск, «только выбранные»),
@@ -2407,7 +2434,7 @@ R.warr=async m=>{
     $('#wTg').onclick=()=>{const ks=[...new Set(rows.map(bk))];if(ks.every(k=>W.closed.has(k)))ks.forEach(k=>W.closed.delete(k));else ks.forEach(k=>W.closed.add(k));draw()};
     $('#wg').addEventListener('click',e=>{const b=e.target.closest('tr[data-wb]');if(!b||W.s.trim())return;const k=b.dataset.wb;if(W.closed.has(k))W.closed.delete(k);else W.closed.add(k);draw()});
     $('#wAdd').onclick=()=>sheetDlg('acts',W.c||null);$('#wExp').onclick=()=>exportXlsx('Гарантия',all,rows);
-    const fi=$('#wFile');$('#wImp').onclick=()=>fi.click();fi.onchange=async()=>{const fl=fi.files[0];fi.value='';if(!fl)return;try{busy(1);await importActs(fl)}catch(e){if(!e.shown)toast('Не удалось прочитать файл: '+(e.message||e),true)}finally{busy(-1)}};
+    const fi=$('#wFile');$('#wImp').onclick=()=>pickExcel('Акты гарантии из Excel','Нужны столбцы: Дата, Мастер, Запчасть (название или код), По акту; можно «Выдано новых» и «Возвращено б/у».',f=>putFile(fi,f));fi.onchange=async()=>{const fl=fi.files[0];fi.value='';if(!fl)return;try{busy(1);await importActs(fl)}catch(e){if(!e.shown)toast('Не удалось прочитать файл: '+(e.message||e),true)}finally{busy(-1)}};
     draw();return}
 
   /* ---------- Итоги по мастерам ---------- */
