@@ -2436,7 +2436,7 @@ R.warr=async m=>{
   box.innerHTML=`<div class="cmd"><button class="btn" id="wExp">Экспорт Excel</button></div>
     <p class="mut shm" style="margin:0 0 6px">Сюда попадают б/у запчасти, которые вернули мастера. «Восстановить» — как новая: на основной склад (себестоимость 0), или продать со скидкой 30 / 50% либо по своей цене. Мусор — «Утилизировать».</p>
     <div id="wg"></div>
-    <div class="row" style="margin:16px 0 6px;gap:8px;flex-wrap:wrap;align-items:center"><h2 style="margin:0;font-size:15px">Последние операции Б/У</h2><span class="sp"></span>
+    <div class="row" style="margin:16px 0 6px;gap:8px;flex-wrap:wrap;align-items:center"><h2 style="margin:0;font-size:15px">Движение Б/У</h2><span class="mut" style="font-size:12px">приход от мастеров (+) и расход: восстановлено, утилизировано, продано (−)</span><span class="sp"></span>
       <select id="bper" aria-label="Период">${DP.map(([k,l])=>`<option value="${k}" ${W.bper===k?'selected':''}>${l}</option>`).join('')}</select>
       <span class="row bdates" ${W.bper==='cust'?'':'hidden'} style="gap:6px"><label class="row" style="gap:4px">с <input type="date" id="bdf" value="${W.bfrom}"></label><label class="row" style="gap:4px">по <input type="date" id="bdt" value="${W.bto}"></label></span>
       <button class="btn sm" id="boExp" data-keep>Экспорт Excel</button></div><div id="wo"></div>`;
@@ -2445,16 +2445,18 @@ R.warr=async m=>{
   attachSort($('#wg'),cols,st,draw);draw();
   /* «Последние операции»: восстановление, утилизация va б/у sotuvlari; davr filtri va Excel */
   const bsales=await q(sb.from('sales').select('id,sale_date,client_id,bu_disc,created_by,created_at,note,sale_items(part_id,qty,price_uzs)').not('bu_disc','is',null).order('created_at',{ascending:false}).limit(3000)).catch(()=>[]);
-  const allOps=[...ops.map(o=>({id:o.id,d:o.op_date,t:o.created_at||'',part_id:o.part_id,k:BU_KIND[o.kind]||o.kind,kind:o.kind,qty:o.qty,sum:null,cl:'',note:o.note||'',by:o.created_by,op:o})),
-    ...bsales.filter(x=>x.bu_disc).flatMap(x=>(x.sale_items||[]).map(i=>({d:x.sale_date,t:x.created_at||'',part_id:i.part_id,k:`Продано со скидкой −${x.bu_disc}%`,kind:'sale',qty:i.qty,sum:i.qty*(Number(i.price_uzs)||0),cl:cFullId(x.client_id),note:x.note||'',by:x.created_by,sid:x.id})))]
+  /* kirim: ustalar qaytargan б/у (aktdagi «Возвращено б/у») — «+»; chiqim: tiklash, utilizatsiya, sotuv — «−» */
+  const allOps=[...acts.filter(a=>a.qty_used>0).map(a=>({d:a.act_date,t:a.created_at||'',part_id:a.part_id,k:'Принято б/у от мастера',kind:'got',qty:a.qty_used,sum:null,cl:cFullId(a.client_id),note:[a.kotyol,a.note].filter(Boolean).join(' · '),by:a.created_by})),
+    ...ops.map(o=>({id:o.id,d:o.op_date,t:o.created_at||'',part_id:o.part_id,k:BU_KIND[o.kind]||o.kind,kind:o.kind,qty:-o.qty,sum:null,cl:'',note:o.note||'',by:o.created_by,op:o})),
+    ...bsales.filter(x=>x.bu_disc).flatMap(x=>(x.sale_items||[]).map(i=>({d:x.sale_date,t:x.created_at||'',part_id:i.part_id,k:`Продано со скидкой −${x.bu_disc}%`,kind:'sale',qty:-i.qty,sum:i.qty*(Number(i.price_uzs)||0),cl:cFullId(x.client_id),note:x.note||'',by:x.created_by,sid:x.id})))]
     .sort((a,b)=>String(b.d).localeCompare(String(a.d))||String(b.t).localeCompare(String(a.t)));
-  const oCols=[{t:'Дата',f:o=>dt(o.d),v:o=>o.d},{t:'Запчасть',f:o=>esc(P(o.part_id).name||''),v:o=>P(o.part_id).name||''},{t:'Part Code',h:1,v:o=>P(o.part_id).code||''},{t:'Операция',f:o=>esc(o.k),v:o=>o.k},{t:'Кол-во',n:1,f:o=>o.qty,v:o=>o.qty},
+  const oCols=[{t:'Дата',f:o=>dt(o.d),v:o=>o.d},{t:'Запчасть',f:o=>esc(P(o.part_id).name||''),v:o=>P(o.part_id).name||''},{t:'Part Code',h:1,v:o=>P(o.part_id).code||''},{t:'Операция',f:o=>esc(o.k),v:o=>o.k},{t:'Кол-во',n:1,f:o=>o.qty>0?'+'+o.qty:'−'+(-o.qty),v:o=>o.qty},
     {t:'Сумма, сум',n:1,f:o=>o.sum!=null?som(o.sum):'',v:o=>o.sum??''},{t:'Клиент',hm:1,f:o=>esc(o.cl),v:o=>o.cl},{t:'Примечание',hm:1,f:o=>esc(o.note),v:o=>o.note},{t:'Кто',hm:1,f:o=>esc(who(o.by)),v:o=>who(o.by)},
     ...(mgr()?[{t:'',f:o=>o.op?`<button class="btn sm dan" data-od="${o.id}" aria-label="Отменить операцию">×</button>`:''}]:[])];
   let oRows=[];
   const drawO=()=>{const[d0,d1]=dpRange({p:W.bper,from:W.bfrom,to:W.bto});oRows=allOps.filter(o=>(!d0||o.d>=d0)&&(W.bper==='all'||o.d<=d1));
-    const vc=oCols.filter(c=>!c.h),qs=oRows.reduce((a,o)=>a+o.qty,0),ss=oRows.reduce((a,o)=>a+(o.sum||0),0);
-    $('#wo').innerHTML=grid(vc,oRows,{empty:allOps.length?'За этот период операций нет':'Операций пока нет',id:'woG',foot:vc.map(c=>c.t==='Дата'?`Итого: ${oRows.length}`:c.t==='Кол-во'?qs:c.t==='Сумма, сум'?(ss?som(ss):''):'')})};
+    const vc=oCols.filter(c=>!c.h),qs=oRows.reduce((a,o)=>a+o.qty,0),ss=oRows.reduce((a,o)=>a+(o.sum||0),0),qin=oRows.filter(o=>o.qty>0).reduce((a,o)=>a+o.qty,0),qout=qin-qs;
+    $('#wo').innerHTML=grid(vc,oRows,{empty:allOps.length?'За этот период операций нет':'Операций пока нет',id:'woG',foot:vc.map(c=>c.t==='Дата'?`Итого: ${oRows.length}`:c.t==='Кол-во'?`<span title="Принято ${qin} · ушло ${qout}">+${qin} / −${qout}</span>`:c.t==='Сумма, сум'?(ss?som(ss):''):'')})};
   drawO();
   $('#bper').onchange=e=>{W.bper=e.target.value;$('.bdates').hidden=W.bper!=='cust';if(W.bper==='cust'&&(!W.bfrom||!W.bto)){const r=dpRange({p:'month'});W.bfrom=W.bfrom||r[0];W.bto=W.bto||r[1];$('#bdf').value=W.bfrom;$('#bdt').value=W.bto}drawO()};
   $('#bdf').onchange=$('#bdt').onchange=()=>{W.bfrom=$('#bdf').value;W.bto=$('#bdt').value||W.bfrom;if(W.bfrom&&W.bto&&W.bfrom>W.bto){[W.bfrom,W.bto]=[W.bto,W.bfrom];$('#bdf').value=W.bfrom;$('#bdt').value=W.bto}drawO()};
