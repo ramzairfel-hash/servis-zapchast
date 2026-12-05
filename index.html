@@ -246,7 +246,7 @@ table.xs{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
 .wyc .wy small{color:var(--ink2);font-size:11px}
 #wg tr.band td{background:var(--green-l);color:var(--green-d);font-weight:400;cursor:pointer;border-bottom:1px solid var(--line2);white-space:normal;line-height:1.35;padding-top:6px;padding-bottom:6px}
 #wg tr.band td b{font-weight:600}
-.wdates[hidden]{display:none!important}
+.wdates[hidden],.bdates[hidden]{display:none!important}
 #wg tbody tr.band:hover td{background:var(--green-l)}
 .etab{display:inline-flex;align-items:center;gap:6px;margin-right:6px;font-size:13px;color:var(--ink2)}
 .etab input{min-height:32px;padding:3px 6px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line2);border-radius:4px}
@@ -2269,14 +2269,14 @@ function openSale(s){
    Итоги: usta bo'yicha «Выдать новых» va «Ждём б/у». Склад Б/У: restavratsiya → asosiy omborga (tannarx 0),
    skidka 30/50% bilan sotuv («Продажи»), utilizatsiya. */
 const BU_KIND={restavr:'Восстановлено → на склад',util:'Утилизировано'};
-const W={tab:'acts',c:'',s:'',open:false,per:'all',from:'',to:'',closed:new Set()};
+const W={tab:'acts',c:'',s:'',open:false,per:'all',from:'',to:'',closed:new Set(),bper:'all',bfrom:'',bto:''};
 const wStatus=a=>{const x=a.qty_act-a.qty_new,y=a.qty_act-a.qty_used;return x===0&&y===0?'Закрыто':x<0||y<0?'ОШИБКА: проверьте кол-во':`Мы: ${x} | Он: ${y}`};
 function openWarr(clientId){document.querySelectorAll('.ov').forEach(o=>o.remove());W.tab='acts';W.c=clientId?String(clientId):'';W.s='';W.open=false;if(S.page==='warr')render();else go('warr')}
 R.warr=async m=>{
   const[,acts,bu,ops]=await Promise.all([loadAll(),
     q(sb.from('warranty_acts').select('*').order('act_date',{ascending:false}).order('id',{ascending:false}).limit(5000)),
     q(sb.from('v_bu').select('*')),
-    q(sb.from('bu_ops').select('*').order('created_at',{ascending:false}).limit(100))]);
+    q(sb.from('bu_ops').select('*').order('created_at',{ascending:false}).limit(5000))]);
   const P=id=>partById(id)||{},C=id=>clientById(id)||{};
   const kp=()=>{const sm=f=>acts.reduce((a,x)=>a+f(x),0),oweN=sm(a=>a.qty_act-a.qty_new),oweU=sm(a=>a.qty_act-a.qty_used),given=sm(a=>a.qty_new),gUsd=sm(a=>a.qty_new*(Number(a.cost_usd)||0));
     const rest=bu.reduce((a,b)=>a+b.restored,0),rUsd=bu.reduce((a,b)=>a+Number(b.restored_usd||0),0),buQ=bu.reduce((a,b)=>a+Math.max(b.bu_qty,0),0);
@@ -2382,25 +2382,77 @@ R.warr=async m=>{
     {t:'Плюс, $',x:'Плюс от реставрации, $',hm:1,ht:1,n:1,f:b=>Number(b.restored_usd)?'+'+usd(b.restored_usd):'',v:b=>Math.round(Number(b.restored_usd||0)*100)/100}];
   const allB=cols.slice();cols.splice(0,cols.length,...allB.filter(c=>!c.h));
   const sm=k=>list.reduce((a,r)=>a+Number(r[k]||0),0);
-  box.innerHTML=`<div class="cmd"><button class="btn pri" id="wSale">Продать со скидкой 30 / 50%</button><button class="btn" id="wExp">Экспорт Excel</button></div>
-    <p class="mut shm" style="margin:0 0 6px">Сюда попадают б/у запчасти, которые вернули мастера. Как новая — «Восстановить»: переходит на основной склад, себестоимость 0. Неполная — продать со скидкой. Мусор — «Утилизировать».</p>
-    <div id="wg"></div><h2 style="margin:16px 0 6px;font-size:15px">Последние операции Б/У</h2><div id="wo"></div>`;
+  box.innerHTML=`<div class="cmd"><button class="btn" id="wExp">Экспорт Excel</button></div>
+    <p class="mut shm" style="margin:0 0 6px">Сюда попадают б/у запчасти, которые вернули мастера. «Восстановить» — как новая: на основной склад (себестоимость 0), или продать со скидкой 30 / 50% либо по своей цене. Мусор — «Утилизировать».</p>
+    <div id="wg"></div>
+    <div class="row" style="margin:16px 0 6px;gap:8px;flex-wrap:wrap;align-items:center"><h2 style="margin:0;font-size:15px">Последние операции Б/У</h2><span class="sp"></span>
+      <select id="bper" aria-label="Период">${DP.map(([k,l])=>`<option value="${k}" ${W.bper===k?'selected':''}>${l}</option>`).join('')}</select>
+      <span class="row bdates" ${W.bper==='cust'?'':'hidden'} style="gap:6px"><label class="row" style="gap:4px">с <input type="date" id="bdf" value="${W.bfrom}"></label><label class="row" style="gap:4px">по <input type="date" id="bdt" value="${W.bto}"></label></span>
+      <button class="btn sm" id="boExp" data-keep>Экспорт Excel</button></div><div id="wo"></div>`;
   let st={i:null,d:1};const draw=()=>{const rows=applySort(list.slice(),cols,st);
     $('#wg').innerHTML=grid(cols,rows,{foot:['Итого: '+rows.length,'',sm('bu_qty'),'',sm('got'),sm('restored')||'',sm('sold')||'',sm('utilized')||'',sm('restored_usd')?'+'+usd(sm('restored_usd')):''],empty:'На складе Б/У пока ничего нет. Впишите «Возвращено б/у» во вкладке «Акты».'})};
   attachSort($('#wg'),cols,st,draw);draw();
-  $('#wo').innerHTML=grid([{t:'Дата',f:o=>dt(o.op_date)},{t:'Запчасть',f:o=>esc(P(o.part_id).name||'')},{t:'Операция',f:o=>BU_KIND[o.kind]||o.kind},{t:'Кол-во',n:1,f:o=>o.qty},{t:'Примечание',hm:1,f:o=>esc(o.note||'')},{t:'Кто',hm:1,f:o=>esc(who(o.created_by))},
-    ...(mgr()?[{t:'',f:o=>`<button class="btn sm dan" data-od="${o.id}" aria-label="Отменить операцию">×</button>`}]:[])],ops,{empty:'Операций пока нет'});
-  $('#wo').querySelectorAll('[data-od]').forEach(b=>b.onclick=()=>{const o=ops.find(x=>x.id==b.dataset.od);confirmDlg('Отмена операции',`${BU_KIND[o.kind]} · ${P(o.part_id).name||''} ×${o.qty}. Запчасти вернутся на склад Б/У${o.kind==='restavr'?', основной остаток уменьшится':''}.`,async()=>{await q(sb.from('bu_ops').delete().eq('id',o.id));toast('Отменено');await loadAll(true);render()},'Да, отменить')});
+  /* «Последние операции»: восстановление, утилизация va б/у sotuvlari; davr filtri va Excel */
+  const bsales=await q(sb.from('sales').select('id,sale_date,client_id,bu_disc,created_by,created_at,note,sale_items(part_id,qty,price_uzs)').not('bu_disc','is',null).order('created_at',{ascending:false}).limit(3000)).catch(()=>[]);
+  const allOps=[...ops.map(o=>({id:o.id,d:o.op_date,t:o.created_at||'',part_id:o.part_id,k:BU_KIND[o.kind]||o.kind,kind:o.kind,qty:o.qty,sum:null,cl:'',note:o.note||'',by:o.created_by,op:o})),
+    ...bsales.filter(x=>x.bu_disc).flatMap(x=>(x.sale_items||[]).map(i=>({d:x.sale_date,t:x.created_at||'',part_id:i.part_id,k:`Продано со скидкой −${x.bu_disc}%`,kind:'sale',qty:i.qty,sum:i.qty*(Number(i.price_uzs)||0),cl:cFullId(x.client_id),note:x.note||'',by:x.created_by,sid:x.id})))]
+    .sort((a,b)=>String(b.d).localeCompare(String(a.d))||String(b.t).localeCompare(String(a.t)));
+  const oCols=[{t:'Дата',f:o=>dt(o.d),v:o=>o.d},{t:'Запчасть',f:o=>esc(P(o.part_id).name||''),v:o=>P(o.part_id).name||''},{t:'Part Code',h:1,v:o=>P(o.part_id).code||''},{t:'Операция',f:o=>esc(o.k),v:o=>o.k},{t:'Кол-во',n:1,f:o=>o.qty,v:o=>o.qty},
+    {t:'Сумма, сум',n:1,f:o=>o.sum!=null?som(o.sum):'',v:o=>o.sum??''},{t:'Клиент',hm:1,f:o=>esc(o.cl),v:o=>o.cl},{t:'Примечание',hm:1,f:o=>esc(o.note),v:o=>o.note},{t:'Кто',hm:1,f:o=>esc(who(o.by)),v:o=>who(o.by)},
+    ...(mgr()?[{t:'',f:o=>o.op?`<button class="btn sm dan" data-od="${o.id}" aria-label="Отменить операцию">×</button>`:''}]:[])];
+  let oRows=[];
+  const drawO=()=>{const[d0,d1]=dpRange({p:W.bper,from:W.bfrom,to:W.bto});oRows=allOps.filter(o=>(!d0||o.d>=d0)&&(W.bper==='all'||o.d<=d1));
+    const vc=oCols.filter(c=>!c.h),qs=oRows.reduce((a,o)=>a+o.qty,0),ss=oRows.reduce((a,o)=>a+(o.sum||0),0);
+    $('#wo').innerHTML=grid(vc,oRows,{empty:allOps.length?'За этот период операций нет':'Операций пока нет',id:'woG',foot:vc.map(c=>c.t==='Дата'?`Итого: ${oRows.length}`:c.t==='Кол-во'?qs:c.t==='Сумма, сум'?(ss?som(ss):''):'')})};
+  drawO();
+  $('#bper').onchange=e=>{W.bper=e.target.value;$('.bdates').hidden=W.bper!=='cust';if(W.bper==='cust'&&(!W.bfrom||!W.bto)){const r=dpRange({p:'month'});W.bfrom=W.bfrom||r[0];W.bto=W.bto||r[1];$('#bdf').value=W.bfrom;$('#bdt').value=W.bto}drawO()};
+  $('#bdf').onchange=$('#bdt').onchange=()=>{W.bfrom=$('#bdf').value;W.bto=$('#bdt').value||W.bfrom;if(W.bfrom&&W.bto&&W.bfrom>W.bto){[W.bfrom,W.bto]=[W.bto,W.bfrom];$('#bdf').value=W.bfrom;$('#bdt').value=W.bto}drawO()};
+  $('#boExp').onclick=()=>exportXlsx('Операции_БУ',oCols,oRows);
+  $('#wo').addEventListener('click',e=>{const b=e.target.closest('[data-od]');if(!b)return;const o=ops.find(x=>x.id==b.dataset.od);confirmDlg('Отмена операции',`${BU_KIND[o.kind]} · ${P(o.part_id).name||''} ×${o.qty}. Запчасти вернутся на склад Б/У${o.kind==='restavr'?', основной остаток уменьшится':''}.`,async()=>{await q(sb.from('bu_ops').delete().eq('id',o.id));toast('Отменено');await loadAll(true);render()},'Да, отменить')});
   $('#wg').addEventListener('click',e=>{const cd=e.target.closest('.cd');if(cd)return copyText(cd.dataset.v);const b=e.target.closest('[data-op]');if(!b)return;const r=list.find(x=>x.part_id==b.dataset.p),kind=b.dataset.op;
+    if(kind==='restavr')return buRestoreDlg(r);
     dialog(`${kind==='restavr'?'Восстановление':'Утилизация'}: ${r.p.name||''}`,`<p class="mut" style="margin-top:0">${kind==='restavr'?'Запчасть как новая: переходит на основной склад (как новый приход, себестоимость 0).':'Запчасть негодная: списывается со склада Б/У.'} На складе Б/У: <b>${r.bu_qty}</b> шт.</p>
       <div class="fg"><label class="f">Количество*<input id="b_q" value="${r.bu_qty}" inputmode="numeric"></label><label class="f">Дата<input id="b_d" type="date" value="${today()}"></label><label class="f">Примечание<input id="b_n"></label></div>`,
       {size:'sm',ok:kind==='restavr'?'Восстановить → на склад':'Утилизировать',onOk:async d=>{const t=d.querySelector('#b_q').value.replace(/\s/g,'');if(!/^\d+$/.test(t)||Number(t)<1)throw new Error('Введите количество — целое число не меньше 1');
         if(Number(t)>r.bu_qty)throw new Error(`На складе Б/У только ${r.bu_qty} шт.`);
         await q(sb.from('bu_ops').insert({part_id:r.part_id,kind,qty:Number(t),op_date:d.querySelector('#b_d').value||today(),note:d.querySelector('#b_n').value||null}));
         toast(kind==='restavr'?`Восстановлено: ${t} шт. — добавлено на основной склад`:`Утилизировано: ${t} шт.`);await loadAll(true);render()}})});
-  $('#wSale').onclick=()=>{if(!S.parts.some(p=>p.bu_qty>0))return toast('На складе Б/У пока ничего нет',true);newSale('bu30')};
   $('#wExp').onclick=()=>exportXlsx('Склад_БУ',allB,list);
 };
+/* Склад Б/У → «Восстановить»: 1) как новая — на основной склад; 2) продать со скидкой 30 / 50% или по своей цене (narx qo'lda) */
+function buRestoreDlg(r){const p=r.p||{},full=Number(p.price_uzs)||0;
+  const ov=dialog(`Восстановить: ${p.name||''}`,`<p class="mut" style="margin-top:0">На складе Б/У: <b>${r.bu_qty}</b> шт.${full?` · цена новой: ${som(full)} сум`:''}</p>
+    <div class="seg" id="br_m" role="group" aria-label="Что сделать" style="margin-bottom:10px"><button type="button" data-m="stock" class="on">Как новая → на склад</button><button type="button" data-m="sell">Продать со скидкой</button></div>
+    <div class="fg"><label class="f">Количество*<input id="b_q" value="${r.bu_qty}" inputmode="numeric"></label><label class="f">Дата<input id="b_d" type="date" value="${today()}"></label></div>
+    <div id="br_s" hidden>
+      <div class="fg"><label class="f">Клиент*<select id="b_c"><option value="">Выберите клиента</option>${clientOptions('')}</select></label></div>
+      <div class="seg" id="br_k" role="group" aria-label="Скидка" style="margin:2px 0 8px"><button type="button" data-k="30" class="on">−30%</button><button type="button" data-k="50">−50%</button><button type="button" data-k="own">Своя цена</button></div>
+      <div class="fg"><label class="f">Цена за 1 шт., сум*<input id="b_p" inputmode="numeric"></label><div class="f"><span>Сумма</span><b id="b_t" style="font-size:16px;line-height:36px">—</b></div></div>
+    </div>
+    <div class="fg"><label class="f">Примечание<input id="b_n"></label></div>
+    <p class="mut" id="br_h" style="font-size:12px;margin:4px 0 0">Запчасть как новая: переходит на основной склад (как новый приход, себестоимость 0).</p>`,
+    {size:'sm',ok:'Восстановить → на склад',onOk:async d=>{const t=d.querySelector('#b_q').value.replace(/\s/g,'');if(!/^\d+$/.test(t)||Number(t)<1)throw new Error('Введите количество — целое число не меньше 1');
+      const qn=Number(t);if(qn>r.bu_qty)throw new Error(`На складе Б/У только ${r.bu_qty} шт.`);const date=d.querySelector('#b_d').value||today(),note=d.querySelector('#b_n').value||null;
+      if(mode==='stock'){await q(sb.from('bu_ops').insert({part_id:r.part_id,kind:'restavr',qty:qn,op_date:date,note}));toast(`Восстановлено: ${qn} шт. — добавлено на основной склад`);await loadAll(true);render();return}
+      const cid=d.querySelector('#b_c').value;if(!cid)throw new Error('Выберите клиента');
+      const pr=Math.round(num(d.querySelector('#b_p').value));if(!(pr>=0)||d.querySelector('#b_p').value.trim()==='')throw new Error('Впишите цену за 1 шт.');
+      /* bazada chegirma foizi saqlanadi: 30 / 50, o'z narxda — haqiqiy foiz (1…100) */
+      const disc=k==='own'?(full>0?Math.min(100,Math.max(1,Math.round((1-pr/full)*100))):100):Number(k);
+      await q(sb.rpc('create_sale',{p:{client_id:Number(cid),kind:'pullik',bu_disc:disc,sale_date:date,usd_rate:null,note,items:[{part_id:r.part_id,qty:qn,price_uzs:pr}]}}));
+      toast(`Продано б/у: ${qn} шт. на ${som(qn*pr)} сум`);await loadAll(true);render()}});
+  let mode='stock',k='30';const $o=x=>ov.querySelector(x),okB=ov.querySelector('footer [data-ok]');
+  const calc=()=>{if(k!=='own')$o('#b_p').value=som(Math.round(full*(1-Number(k)/100)));tot()};
+  const tot=()=>{const qn=Number($o('#b_q').value.replace(/\s/g,''))||0,pr=Math.round(num($o('#b_p').value));$o('#b_t').textContent=$o('#b_p').value.trim()!==''&&qn?som(qn*pr)+' сум':'—'};
+  const setM=m=>{mode=m;$o('#br_m').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.m===m));$o('#br_s').hidden=m!=='sell';
+    okB.textContent=m==='sell'?'Продать':'Восстановить → на склад';$o('#br_h').textContent=m==='sell'?'Продажа попадёт в «Продажи» и в долг клиента, клиенту уйдёт сообщение в Telegram. Себестоимость б/у — 0.':'Запчасть как новая: переходит на основной склад (как новый приход, себестоимость 0).';if(m==='sell')calc()};
+  const setK=x=>{k=x;$o('#br_k').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.k===x));if(x==='own'){$o('#b_p').focus();$o('#b_p').select()}calc()};
+  $o('#br_m').onclick=e=>{const b=e.target.closest('[data-m]');if(b)setM(b.dataset.m)};
+  $o('#br_k').onclick=e=>{const b=e.target.closest('[data-k]');if(b)setK(b.dataset.k)};
+  /* narx qo'lda o'zgartirilsa — «Своя цена» */
+  $o('#b_p').addEventListener('input',()=>{if(k!=='own'){k='own';$o('#br_k').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.k==='own'))}tot()});
+  $o('#b_p').addEventListener('blur',()=>{const v=$o('#b_p').value.trim();if(v!=='')$o('#b_p').value=som(Math.round(num(v)))});
+  $o('#b_q').addEventListener('input',tot);
+  return ov}
 /* yangi akt(lar): bitta usta va sana uchun bir nechta zapchast — ro'yxatda «По акту» soni yoziladi (Инвентаризация oynasi kabi).
    Bo'sh katak — zapchast aktga kirmaydi. Enter — keyingi qatorga. */
 function newAct(clientId){
